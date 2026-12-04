@@ -64,9 +64,9 @@ class CountryStateCityRepository {
 
   /// All countries, sorted by English name.
   Future<List<CountryModel>> getCountries() =>
-      _countries ??= _loadCountries().catchError((Object e) {
-        _countries = null;
-        throw e;
+      _countries ??= _loadCountries().catchError((Object e, StackTrace st) {
+        _countries = null; // Let the next call retry.
+        Error.throwWithStackTrace(e, st);
       });
 
   /// States of [country], sorted by name. Empty when the dataset has none.
@@ -167,7 +167,7 @@ class CountryStateCityRepository {
 
   Future<List<CountryModel>> _loadCountries() async {
     final raw = await _assets.loadString('$assetPrefix/countries.json');
-    final list = jsonDecode(raw) as List<dynamic>;
+    final list = await _decodeList(raw);
     return List<CountryModel>.unmodifiable([
       for (final item in list)
         CountryModel.fromJson(Map<String, dynamic>.from(item as Map)),
@@ -192,9 +192,9 @@ class CountryStateCityRepository {
           for (final e in byCountry.entries)
             e.key: List<StateModel>.unmodifiable(e.value),
         };
-      }().catchError((Object e) {
+      }().catchError((Object e, StackTrace st) {
         _statesByCountry = null;
-        throw e;
+        Error.throwWithStackTrace(e, st);
       });
 
   Future<Map<int, List<CityModel>>> _loadCitiesOfCountry(String iso2) {
@@ -228,9 +228,9 @@ class CountryStateCityRepository {
             ]);
           });
           return result;
-        }().catchError((Object e) {
+        }().catchError((Object e, StackTrace st) {
           _citiesByCountry.remove(iso2);
-          throw e;
+          Error.throwWithStackTrace(e, st);
         });
   }
 

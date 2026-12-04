@@ -34,11 +34,18 @@ class _DemoAppState extends State<DemoApp> {
               IconButton(
                 tooltip: 'Toggle dark mode',
                 icon: const Icon(Icons.brightness_6_outlined),
-                onPressed: () => setState(
-                  () => _mode = Theme.of(context).brightness == Brightness.dark
-                      ? ThemeMode.light
-                      : ThemeMode.dark,
-                ),
+                onPressed: () {
+                  // This context is above MaterialApp, so read the resolved
+                  // brightness from the mode and the platform, not Theme.
+                  final dark =
+                      _mode == ThemeMode.dark ||
+                      (_mode == ThemeMode.system &&
+                          MediaQuery.platformBrightnessOf(context) ==
+                              Brightness.dark);
+                  setState(
+                    () => _mode = dark ? ThemeMode.light : ThemeMode.dark,
+                  );
+                },
               ),
             ],
             bottom: const TabBar(
@@ -299,7 +306,10 @@ class _StandaloneDemoState extends State<StandaloneDemo> {
     final repo = CountryStateCityRepository.instance;
     final japan = await repo.findCountry('JP');
     final states = await repo.getStates(japan!);
-    final tokyo = states.firstWhere((s) => s.name.startsWith('Tokyo'));
+    final tokyo = states.firstWhere(
+      (s) => s.name.startsWith('Tokyo'),
+      orElse: () => states.first,
+    );
     final cities = await repo.getCities(tokyo);
     if (!mounted) return;
     setState(() {

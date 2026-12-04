@@ -325,6 +325,20 @@ void main() {
     expect(labels.length, greaterThan(4)); // districts of Dhaka division
   });
 
+  testWidgets('dialog mode keeps the list above the keyboard', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpPicker(tester, (c) => CountryStateCityPicker(controller: c));
+    await tester.tap(find.widgetWithText(TextFormField, 'Country'));
+    await tester.pumpAndSettle();
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 350);
+    await tester.pumpAndSettle();
+    final close = tester.getRect(find.widgetWithText(OutlinedButton, 'Close'));
+    expect(close.bottom, lessThanOrEqualTo(800 - 350));
+  });
+
   testWidgets('showCountryPicker returns the chosen country', (tester) async {
     CountryModel? result;
     await tester.pumpWidget(

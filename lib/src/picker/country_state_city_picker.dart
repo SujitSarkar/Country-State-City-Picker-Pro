@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../country_state_city_controller.dart';
+import '../data/search.dart';
 import '../models/city_model.dart';
 import '../models/country_model.dart';
 import '../models/state_model.dart';
@@ -124,6 +125,11 @@ class CountryStateCityPicker extends StatefulWidget {
 
   /// Country to preselect: ISO2 or ISO3 code, or a name in any bundled
   /// language, for example `'BD'`, `'IND'` or `'Germany'`.
+  ///
+  /// Initial values (from these parameters or from prefilled controller
+  /// text) that match nothing in the data are cleared from the fields, so
+  /// the text always reflects a real selection. Typed-in cities are kept
+  /// when [allowCustomCity] is true.
   final String? initialCountry;
 
   /// State to preselect, by name or state code. Needs a country.
@@ -256,7 +262,10 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
       _attach(widget.controller);
       _onControllerChanged();
     }
-    if (oldWidget.countryNameLocale != widget.countryNameLocale) {
+    if (oldWidget.countryNameLocale != widget.countryNameLocale ||
+        oldWidget.country != widget.country ||
+        oldWidget.state != widget.state ||
+        oldWidget.city != widget.city) {
       _syncText();
     }
   }
@@ -304,6 +313,15 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
 
   void _onControllerChanged() {
     if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      // A controller shared with a parent may notify while the tree builds;
+      // setState and app callbacks (which may call setState) must wait.
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => _onControllerChanged(),
+      );
+      return;
+    }
     _syncText();
     final c = _controller;
     if (c.country != _lastCountry) {
@@ -318,15 +336,7 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
       _lastCity = c.city;
       widget.onCityChanged?.call(c.city);
     }
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      // A controller shared with a parent may notify while it builds.
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() {});
-      });
-    } else {
-      setState(() {});
-    }
+    setState(() {});
   }
 
   void _syncText() {
@@ -403,7 +413,10 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
     final locale = widget.countryNameLocale;
     final options = [for (final c in countries) _countryOption(c)];
     if (locale != null && locale.isNotEmpty) {
-      options.sort((a, b) => a.label.compareTo(b.label));
+      // Translated names are re-sorted, ignoring accents (É next to E).
+      options.sort(
+        (a, b) => foldForSearch(a.label).compareTo(foldForSearch(b.label)),
+      );
     }
     final picked = await showCscSelection<CountryModel>(
       context: context,

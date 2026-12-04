@@ -80,6 +80,16 @@ void main() {
     expect(notified, greaterThan(0));
   });
 
+  test('concurrent loadCountries calls all wait for the same load', () async {
+    final c = CountryStateCityController(repository: testRepository());
+    final first = c.loadCountries();
+    final second = c.loadCountries(); // used to return before loading
+    await second;
+    expect(c.countries, isNotEmpty);
+    await first;
+    expect(c.isLoadingCountries, isFalse);
+  });
+
   test('no notification after dispose', () async {
     final c = CountryStateCityController(repository: repo);
     final future = c.selectByName(country: 'BD');

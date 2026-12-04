@@ -36,6 +36,7 @@ class CountryStateCityController extends ChangeNotifier {
   List<StateModel> _states = const [];
   List<CityModel> _cities = const [];
   bool _loadingCountries = false;
+  Future<void>? _countriesLoad;
   bool _loadingStates = false;
   bool _loadingCities = false;
   Object? _error;
@@ -77,8 +78,17 @@ class CountryStateCityController extends ChangeNotifier {
   bool get isComplete => _country != null && _state != null && _city != null;
 
   /// Loads the country list if it is not loaded yet.
-  Future<void> loadCountries() async {
-    if (_countries.isNotEmpty || _loadingCountries) return;
+  ///
+  /// Concurrent calls share one load, so awaiting this always means the list
+  /// is ready (or [error] is set).
+  Future<void> loadCountries() {
+    if (_countries.isNotEmpty) return Future.value();
+    return _countriesLoad ??= _loadCountries().whenComplete(
+      () => _countriesLoad = null,
+    );
+  }
+
+  Future<void> _loadCountries() async {
     _loadingCountries = true;
     try {
       _notify();

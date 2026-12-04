@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/country_state_city_repository.dart';
+import '../data/search.dart';
 import '../models/city_model.dart';
 import '../models/country_model.dart';
 import '../models/state_model.dart';
@@ -59,7 +60,9 @@ Future<CountryModel?> showCountryPicker(
 
   final options = [for (final c in countries) option(c)];
   if (countryNameLocale != null && countryNameLocale.isNotEmpty) {
-    options.sort((a, b) => a.label.compareTo(b.label));
+    options.sort(
+      (a, b) => foldForSearch(a.label).compareTo(foldForSearch(b.label)),
+    );
   }
   return showCscSelection<CountryModel>(
     context: context,

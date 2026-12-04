@@ -108,16 +108,22 @@ Future<T?> showCscSelection<T>({
         barrierDismissible: true,
         barrierColor: barrier,
         transitionDuration: style.transitionDuration,
-        pageBuilder: (context, _, _) => SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: style.margin,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: SizedBox(
-                  height:
-                      MediaQuery.sizeOf(context).height * style.heightFactor,
+        // The panel shrinks above the keyboard instead of hiding behind it.
+        pageBuilder: (context, _, _) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: style.margin,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 560,
+                    maxHeight:
+                        MediaQuery.sizeOf(context).height * style.heightFactor,
+                  ),
                   child: sheet(context),
                 ),
               ),
@@ -264,22 +270,47 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
         widget.customValue != null && typed.isNotEmpty && !_exactMatch;
     final showPinned = _query.isEmpty && widget.pinned.isNotEmpty;
 
-    // Rows are built lazily: a state can have thousands of cities.
-    final rows = <_Row<T>>[
-      if (showCustom)
-        _Row(
+    // Rows are resolved by index, with no per-build list: a state can have
+    // ~2,000 cities and the keyboard animation rebuilds every frame.
+    final customCount = showCustom ? 1 : 0;
+    final pinnedCount = showPinned ? widget.pinned.length + 1 : 0;
+    final rowCount = customCount + pinnedCount + filtered.length;
+
+    Widget buildRow(BuildContext context, int i) {
+      if (i < customCount) {
+        return _tile(
+          context,
           CscOption<T>(
             value: widget.customValue!(typed),
             label: labels.useCustom.replaceAll('{value}', typed),
           ),
-          custom: true,
-        ),
-      if (showPinned) ...[
-        for (final o in widget.pinned) _Row(o),
-        const _Row(null),
-      ],
-      for (final o in filtered) _Row(o),
-    ];
+          false,
+          icon: Icons.edit_location_alt_outlined,
+        );
+      }
+      i -= customCount;
+      if (i < pinnedCount) {
+        if (i == widget.pinned.length) return const Divider(height: 1);
+        final o = widget.pinned[i];
+        return _tile(context, o, o.value == widget.selected);
+      }
+      final o = filtered[i - pinnedCount];
+      return _tile(context, o, o.value == widget.selected);
+    }
+
+    const listPadding = EdgeInsets.symmetric(vertical: 8);
+    final list = style.showDividers
+        ? ListView.separated(
+            padding: listPadding,
+            itemCount: rowCount,
+            itemBuilder: buildRow,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+          )
+        : ListView.builder(
+            padding: listPadding,
+            itemCount: rowCount,
+            itemBuilder: buildRow,
+          );
 
     return Material(
       color: style.backgroundColor ?? theme.colorScheme.surface,
@@ -322,7 +353,7 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
             ),
           ),
           Expanded(
-            child: rows.isEmpty
+            child: rowCount == 0
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -336,26 +367,7 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
                       ),
                     ),
                   )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: rows.length,
-                    itemBuilder: (context, i) {
-                      final row = rows[i];
-                      final option = row.option;
-                      if (option == null) return const Divider(height: 1);
-                      return _tile(
-                        context,
-                        option,
-                        !row.custom && option.value == widget.selected,
-                        icon: row.custom
-                            ? Icons.edit_location_alt_outlined
-                            : null,
-                      );
-                    },
-                    separatorBuilder: (_, _) => style.showDividers
-                        ? const Divider(height: 1)
-                        : const SizedBox.shrink(),
-                  ),
+                : list,
           ),
           if (style.showCloseButton)
             Padding(
@@ -442,12 +454,4 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
       ),
     );
   }
-}
-
-class _Row<T> {
-  const _Row(this.option, {this.custom = false});
-
-  /// `null` draws a divider.
-  final CscOption<T>? option;
-  final bool custom;
 }

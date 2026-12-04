@@ -207,6 +207,13 @@ int _mergeLegacy(
     }
   }
 
+  // Ids of new states by country ISO2 and exact folded name.
+  final stateIdsByName = <String, Set<int>>{};
+  for (final s in keptStates) {
+    final key = '${s['country_code']}|${_fold(s['name'] as String)}';
+    stateIdsByName.putIfAbsent(key, () => <int>{}).add(s['id'] as int);
+  }
+
   final seenIds = <String>{};
   var added = 0;
   for (final c in oldCities) {
@@ -216,6 +223,11 @@ int _mergeLegacy(
     final stateId = '${target['id']}';
     final name = (c['name'] as String).trim();
     final folded = _fold(name);
+    // A legacy city named like another state of the country (e.g. Konya
+    // under a different Turkish province) comes from the old data's
+    // different boundaries: it would be misplaced, so skip it.
+    final sameName = stateIdsByName['${target['country_code']}|$folded'];
+    if (sameName != null && !sameName.contains(target['id'] as int)) continue;
     final names = existing.putIfAbsent(stateId, () => <String>{});
     if (folded.isEmpty || !names.add(folded)) continue;
     byCountry

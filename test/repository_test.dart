@@ -102,6 +102,19 @@ void main() {
   });
 
   test(
+    'older cities are not filed under a different same-named state',
+    () async {
+      final tr = await country('TR');
+      final konya = (await repo.findState(tr, 'Konya'))!;
+      for (final s in await repo.getStates(tr)) {
+        if (s.id == konya.id) continue;
+        final names = (await repo.getCities(s)).map((c) => c.name);
+        expect(names, isNot(contains('Konya')), reason: s.name);
+      }
+    },
+  );
+
+  test(
     'every state belongs to a known country, every city to its state',
     () async {
       final countries = {for (final c in await repo.getCountries()) c.id: c};
