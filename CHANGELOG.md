@@ -31,8 +31,11 @@ keeps compiling.
 - `CountryStateCityController` to read and set the selection from code.
 - `countryFilter`, `favoriteCountries`, `showFlag`, `flagBuilder`,
   `showPhoneCode`.
-- `mode`: top dialog, bottom sheet or centered dialog. `direction` and
-  `spacing` for layout.
+- Lists open in a modal bottom sheet by default, with a left-aligned title
+  and no close button. Dragging down closes it, from the handle or from the
+  list once it is scrolled to the top. It stays above the keyboard and the
+  home indicator. `mode:` also offers the 0.0.x top dialog and a centered
+  dialog. `direction` and `spacing` for layout.
 - Validators and `autovalidateMode` for use in a `Form`.
 - `allowCustomCity`: typed-in cities arrive as `CityModel.custom`.
 - Search ignores case and accents, and matches ISO and dialing codes.

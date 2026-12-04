@@ -50,21 +50,34 @@ Future<T?> showCscSelection<T>({
   required List<CscOption<T>> options,
   T? selected,
   List<CscOption<T>> pinned = const [],
-  CscPickerMode mode = CscPickerMode.dialog,
+  CscPickerMode mode = CscPickerMode.bottomSheet,
   CscPickerStyle style = const CscPickerStyle(),
   CscLabels labels = const CscLabels(),
   T Function(String text)? customValue,
   CscItemBuilder<T>? itemBuilder,
 }) {
-  Widget sheet(BuildContext context) => CscSelectionSheet<T>(
+  Widget sheet(
+    BuildContext context, {
+    bool bottomSheet = false,
+    ScrollController? scrollController,
+  }) => CscSelectionSheet<T>(
     title: title,
     options: options,
     pinned: pinned,
     selected: selected,
-    style: style,
+    style: bottomSheet
+        ? style.copyWith(
+            borderRadius: BorderRadius.only(
+              topLeft: style.borderRadius.topLeft,
+              topRight: style.borderRadius.topRight,
+            ),
+          )
+        : style,
     labels: labels,
     customValue: customValue,
     itemBuilder: itemBuilder,
+    bottomSheetLayout: bottomSheet,
+    scrollController: scrollController,
   );
   final barrier = style.barrierColor ?? Colors.black54;
 
@@ -76,13 +89,40 @@ Future<T?> showCscSelection<T>({
         useSafeArea: true,
         backgroundColor: Colors.transparent,
         barrierColor: barrier,
+        // Lifted above the keyboard; the fixed height is clamped to the
+        // space left, so the search box and list stay visible while typing.
         builder: (context) => Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
           child: SizedBox(
             height: MediaQuery.sizeOf(context).height * style.heightFactor,
-            child: sheet(context),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final height = constraints.maxHeight;
+                // The list drives the sheet: once scrolled to the top,
+                // dragging down shrinks the sheet, and letting go past
+                // halfway (or flinging) snaps it to zero, which closes the
+                // route. Dragging up scrolls the list again.
+                return DraggableScrollableSheet(
+                  initialChildSize: 1,
+                  minChildSize: 0,
+                  snap: true,
+                  builder: (context, controller) => OverflowBox(
+                    // Keeps the content at full height so it slides down
+                    // with the sheet instead of being squeezed.
+                    alignment: Alignment.topCenter,
+                    minHeight: height,
+                    maxHeight: height,
+                    child: sheet(
+                      context,
+                      bottomSheet: true,
+                      scrollController: controller,
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       );
@@ -155,6 +195,8 @@ class CscSelectionSheet<T> extends StatefulWidget {
     this.labels = const CscLabels(),
     this.customValue,
     this.itemBuilder,
+    this.bottomSheetLayout = false,
+    this.scrollController,
   });
 
   /// Title above the search box.
@@ -180,6 +222,16 @@ class CscSelectionSheet<T> extends StatefulWidget {
 
   /// Replaces the default entry widget.
   final CscItemBuilder<T>? itemBuilder;
+
+  /// Lays the list out as a bottom sheet: a drag handle and a left-aligned
+  /// title on top, room for the system inset (home indicator) at the bottom,
+  /// and no close button unless [CscPickerStyle.showCloseButton] is `true`.
+  final bool bottomSheetLayout;
+
+  /// Controller for the list, for example the one a
+  /// [DraggableScrollableSheet] provides so that dragging the list down
+  /// moves the sheet.
+  final ScrollController? scrollController;
 
   @override
   State<CscSelectionSheet<T>> createState() => _CscSelectionSheetState<T>();
@@ -265,10 +317,17 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
     final style = widget.style;
     final labels = widget.labels;
     final filtered = _filtered;
+    // A bottom sheet reaches the screen edge: keep clear of the home
+    // indicator, unless the keyboard already covers that area.
+    final bottomInset =
+        widget.bottomSheetLayout && MediaQuery.viewInsetsOf(context).bottom == 0
+        ? MediaQuery.paddingOf(context).bottom
+        : 0.0;
     final typed = _search.text.trim();
     final showCustom =
         widget.customValue != null && typed.isNotEmpty && !_exactMatch;
     final showPinned = _query.isEmpty && widget.pinned.isNotEmpty;
+    final showClose = style.showCloseButton ?? !widget.bottomSheetLayout;
 
     // Rows are resolved by index, with no per-build list: a state can have
     // ~2,000 cities and the keyboard animation rebuilds every frame.
@@ -301,12 +360,14 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
     const listPadding = EdgeInsets.symmetric(vertical: 8);
     final list = style.showDividers
         ? ListView.separated(
+            controller: widget.scrollController,
             padding: listPadding,
             itemCount: rowCount,
             itemBuilder: buildRow,
             separatorBuilder: (_, _) => const Divider(height: 1),
           )
         : ListView.builder(
+            controller: widget.scrollController,
             padding: listPadding,
             itemCount: rowCount,
             itemBuilder: buildRow,
@@ -318,16 +379,44 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          const SizedBox(height: 14),
-          Semantics(
-            header: true,
-            child: Text(
-              widget.title,
-              style:
-                  style.titleStyle ??
-                  theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+          if (widget.bottomSheetLayout)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 4),
+              child: Container(
+                width: 32,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.4,
                   ),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 14),
+          Align(
+            alignment: widget.bottomSheetLayout
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.center,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: widget.bottomSheetLayout ? style.itemPadding.left : 0,
+                end: widget.bottomSheetLayout ? style.itemPadding.right : 0,
+                top: widget.bottomSheetLayout ? 4 : 0,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  widget.title,
+                  style:
+                      style.titleStyle ??
+                      (widget.bottomSheetLayout
+                              ? theme.textTheme.titleLarge
+                              : theme.textTheme.titleMedium)
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
             ),
           ),
           Padding(
@@ -369,9 +458,9 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
                   )
                 : list,
           ),
-          if (style.showCloseButton)
+          if (showClose)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12, top: 4),
+              padding: EdgeInsets.only(bottom: 12 + bottomInset, top: 4),
               child: OutlinedButton(
                 style:
                     style.closeButtonStyle ??
@@ -380,6 +469,7 @@ class _CscSelectionSheetState<T> extends State<CscSelectionSheet<T>> {
                 child: Text(labels.close),
               ),
             ),
+          if (!showClose) SizedBox(height: bottomInset),
         ],
       ),
     );

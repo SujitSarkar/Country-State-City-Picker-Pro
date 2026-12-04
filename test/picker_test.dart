@@ -185,6 +185,8 @@ void main() {
           close: 'Fermer',
         ),
         countryNameLocale: 'fr',
+        // The bottom sheet has no close button; the dialog does.
+        mode: CscPickerMode.dialog,
       ),
     );
     expect(find.text('Pays'), findsOneWidget);
@@ -284,7 +286,9 @@ void main() {
     expect(find.text('Country required'), findsOneWidget);
   });
 
-  testWidgets('bottom sheet and horizontal layout', (tester) async {
+  testWidgets('explicit bottom sheet mode and horizontal layout', (
+    tester,
+  ) async {
     await pumpPicker(
       tester,
       (c) => CountryStateCityPicker(
@@ -325,13 +329,125 @@ void main() {
     expect(labels.length, greaterThan(4)); // districts of Dhaka division
   });
 
-  testWidgets('dialog mode keeps the list above the keyboard', (tester) async {
+  testWidgets('lists open as a bottom sheet by default', (tester) async {
+    await pumpPicker(tester, (c) => CountryStateCityPicker(controller: c));
+    await tester.tap(find.widgetWithText(TextFormField, 'Country'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final sheet = tester.widget<CscSelectionSheet<CountryModel>>(
+      find.byType(CscSelectionSheet<CountryModel>),
+    );
+    expect(sheet.bottomSheetLayout, isTrue);
+    expect(sheet.style.borderRadius.bottomLeft, Radius.zero);
+    // No close button, and the title sits on the left.
+    expect(find.byType(OutlinedButton), findsNothing);
+    final title = tester.getRect(find.text('Country').last);
+    final sheetRect = tester.getRect(
+      find.byType(CscSelectionSheet<CountryModel>),
+    );
+    expect(title.left - sheetRect.left, lessThan(30));
+
+    // Dismissed by dragging the header down, like any modal bottom sheet.
+    await tester.fling(find.text('Country').last, const Offset(0, 600), 2000);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('dragging the list down from the top closes the sheet', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await pumpPicker(tester, (c) => CountryStateCityPicker(controller: c));
+    Future<void> open() async {
+      await tester.tap(find.widgetWithText(TextFormField, 'Country'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    final list = find.byType(Scrollable).last;
+    final position = tester.state<ScrollableState>(list).position;
+
+    // A short drag snaps back open.
+    await tester.drag(list, const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // Scrolled down, a downward drag scrolls the list back instead.
+    await tester.drag(list, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(position.pixels, greaterThan(0));
+    await tester.drag(list, const Offset(0, 150));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // At the top, dragging down past halfway closes it, with no selection.
+    await tester.drag(list, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.widgetWithText(TextFormField, 'Country'), findsOneWidget);
+
+    // A downward fling from the top closes it too.
+    await open();
+    await tester.fling(
+      find.byType(Scrollable).last,
+      const Offset(0, 150),
+      1500,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('the bottom sheet can opt back into a close button', (
+    tester,
+  ) async {
+    await pumpPicker(
+      tester,
+      (c) => CountryStateCityPicker(
+        controller: c,
+        style: const CscPickerStyle(showCloseButton: true),
+      ),
+    );
     await tester.tap(find.widgetWithText(TextFormField, 'Country'));
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('bottom sheet stays above the keyboard and home indicator', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.reset);
+    await pumpPicker(tester, (c) => CountryStateCityPicker(controller: c));
+    await tester.tap(find.widgetWithText(TextFormField, 'Country'));
+    await tester.pumpAndSettle();
+    final list = find.byType(Scrollable).last;
+    expect(tester.getRect(list).bottom, lessThanOrEqualTo(800 - 34));
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 350);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(list).bottom, lessThanOrEqualTo(800 - 350));
+    expect(tester.getRect(find.byType(TextField).last).top, greaterThan(0));
+  });
+
+  testWidgets('dialog mode keeps the list above the keyboard', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpPicker(
+      tester,
+      (c) => CountryStateCityPicker(controller: c, mode: CscPickerMode.dialog),
+    );
+    await tester.tap(find.widgetWithText(TextFormField, 'Country'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 350);
     await tester.pumpAndSettle();

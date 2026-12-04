@@ -8,9 +8,9 @@ homepage: https://github.com/SujitSarkar/Country-State-City-Picker-Pro
 repository: https://github.com/SujitSarkar/Country-State-City-Picker-Pro
 issue_tracker: https://github.com/SujitSarkar/Country-State-City-Picker-Pro/issues
 screenshots:
-  - description: Searchable country list with favorites pinned on top.
+  - description: Country list in a bottom sheet, with favorites pinned on top.
     path: doc/screenshots/country_list.jpg
-  - description: State search; same-named entries show their type.
+  - description: State search that ignores case and accents.
     path: doc/screenshots/state_search.jpg
   - description: Selected country, state and city with coordinates.
     path: doc/screenshots/selected.jpg

@@ -31,8 +31,11 @@ access or API key.
   languages.
 - Full styling: field decoration and text style, list colors, text styles,
   search box, shape. Defaults follow your `Theme`, including dark mode.
-- Opens as a top dialog, a bottom sheet or a centered dialog. Fields can be
-  laid out vertically or horizontally.
+- Lists open in a bottom sheet that closes when dragged down, from the
+  handle or from the list once it is scrolled to the top. It stays above
+  the keyboard. A top dialog or a centered dialog is available with
+  `mode:`.
+  Fields can be laid out vertically or horizontally.
 - `Form` validation, typed-in cities when a place is missing, and a
   `CountryStateCityController` to read and set the selection from code.
 - Standalone `showCountryPicker`, `showStatePicker` and `showCityPicker`, and
@@ -116,7 +119,6 @@ CountryStateCityPicker(
 Form(
   key: formKey,
   child: CountryStateCityPicker(
-    mode: CscPickerMode.bottomSheet,
     countryValidator: (v) => v!.isEmpty ? 'Required' : null,
     stateValidator: (v) => v!.isEmpty ? 'Required' : null,
     cityValidator: (v) => v!.isEmpty ? 'Required' : null,
@@ -219,6 +221,10 @@ open an issue here. Maintainers regenerate the assets with
   are now optional.
 - Fields now use `labelText`. Pass `showFieldLabels: false` to get the old
   hint-only look.
+- Lists open in a bottom sheet with no close button: drag it down or tap
+  outside it. Pass `mode: CscPickerMode.dialog` to keep the 0.0.x panel
+  that slides down from the top, or
+  `style: CscPickerStyle(showCloseButton: true)` to keep the button.
 - The list follows your theme. Set `dialogColor` or `CscPickerStyle` to
   control colors explicitly.
 - The data is larger and more current. Some names changed to their official

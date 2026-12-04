@@ -44,7 +44,7 @@ class CountryStateCityPicker extends StatefulWidget {
     this.textStyle,
     this.dialogColor,
     this.style = const CscPickerStyle(),
-    this.mode = CscPickerMode.dialog,
+    this.mode = CscPickerMode.bottomSheet,
     this.labels = const CscLabels(),
     this.showFieldLabels = true,
     this.initialCountry,
@@ -114,7 +114,7 @@ class CountryStateCityPicker extends StatefulWidget {
   /// Look of the selection list: colors, text styles, search box, ...
   final CscPickerStyle style;
 
-  /// How the selection list opens.
+  /// How the selection list opens; a bottom sheet by default.
   final CscPickerMode mode;
 
   /// Every text the picker shows; override to translate.

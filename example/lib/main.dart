@@ -172,7 +172,6 @@ class _FormDemoState extends State<FormDemo> {
         children: [
           CountryStateCityPicker(
             controller: _controller,
-            mode: CscPickerMode.bottomSheet,
             showPhoneCode: true,
             countryValidator: _required,
             stateValidator: _required,
@@ -261,12 +260,13 @@ class CustomizedDemo extends StatelessWidget {
         ),
         const SizedBox(height: 32),
         Text(
-          'North America only, custom styles',
+          'North America only, top dialog, custom styles',
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 8),
         CountryStateCityPicker(
           countryFilter: const ['US', 'CA', 'MX'],
+          mode: CscPickerMode.dialog,
           textStyle: TextStyle(
             color: scheme.primary,
             fontWeight: FontWeight.w600,

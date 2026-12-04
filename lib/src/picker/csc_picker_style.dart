@@ -2,11 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 /// How the list of choices opens.
 enum CscPickerMode {
-  /// A rounded panel that slides down from the top (the classic look).
-  dialog,
-
-  /// A modal bottom sheet.
+  /// A modal bottom sheet with a drag handle (the default). Dragging the
+  /// list down once it is scrolled to the top closes it.
   bottomSheet,
+
+  /// A rounded panel that slides down from the top (the look of 0.0.x).
+  dialog,
 
   /// A centered Material dialog.
   centerDialog,
@@ -35,7 +36,7 @@ class CscPickerStyle {
     this.selectedItemColor,
     this.showDividers = false,
     this.closeButtonStyle,
-    this.showCloseButton = true,
+    this.showCloseButton,
     this.transitionDuration = const Duration(milliseconds: 300),
   });
 
@@ -45,7 +46,7 @@ class CscPickerStyle {
   /// Color behind the panel. Defaults to 50 % black.
   final Color? barrierColor;
 
-  /// Corner radius of the panel.
+  /// Corner radius of the panel. A bottom sheet uses only the top corners.
   final BorderRadius borderRadius;
 
   /// Height of the panel as a fraction of the screen height.
@@ -87,7 +88,12 @@ class CscPickerStyle {
   final ButtonStyle? closeButtonStyle;
 
   /// Whether to show the close button under the list.
-  final bool showCloseButton;
+  ///
+  /// When `null` (the default) the dialogs show it and the bottom sheet does
+  /// not: the sheet closes by dragging it down (from the handle, or from the
+  /// list once it is scrolled to the top), tapping outside it, or going
+  /// back.
+  final bool? showCloseButton;
 
   /// Duration of the open and close animation.
   final Duration transitionDuration;
