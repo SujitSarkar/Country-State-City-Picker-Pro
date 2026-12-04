@@ -1,19 +1,20 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/city_model.dart';
 import '../models/country_model.dart';
+import '../models/currency_model.dart';
 import '../models/state_model.dart';
+import 'data_source.dart';
 import 'search.dart';
 
-/// Loads and caches the bundled country, state and city data.
+/// Loads and caches country, state and city data, and answers queries on
+/// it.
 ///
 /// Use the shared [CountryStateCityRepository.instance] in apps; the picker
-/// widget uses it too, so data is read from the asset bundle once per run.
-/// Every method is safe to call repeatedly and concurrently.
+/// widget uses it too, so data is read once per run. Every method is safe to
+/// call repeatedly and concurrently.
 ///
 /// ```dart
 /// final repo = CountryStateCityRepository.instance;
@@ -22,16 +23,25 @@ import 'search.dart';
 /// final cities = await repo.getCities(states.first);
 /// print(cities.first.latitude);
 /// ```
+///
+/// The data comes from a [CscDataSource]: the bundled assets by default, or
+/// your own source.
 class CountryStateCityRepository {
-  /// Creates a repository reading from [bundle] (defaults to [rootBundle]).
-  ///
-  /// [assetPrefix] is where the data files live inside the bundle; only
-  /// change it in tests or when you ship your own copy of the data.
+  /// Creates a repository reading from [source], or, when it is `null`, from
+  /// the bundled assets through a [CscAssetDataSource] built with [bundle],
+  /// [assetPrefix] and [decodeInBackground].
   CountryStateCityRepository({
-    this.bundle,
-    this.assetPrefix = defaultAssetPrefix,
-    this.decodeInBackground = true,
-  });
+    CscDataSource? source,
+    AssetBundle? bundle,
+    String assetPrefix = CscAssetDataSource.defaultAssetPrefix,
+    bool decodeInBackground = true,
+  }) : source =
+           source ??
+           CscAssetDataSource(
+             bundle: bundle,
+             assetPrefix: assetPrefix,
+             decodeInBackground: decodeInBackground,
+           );
 
   /// The shared repository used by default everywhere in this package.
   static final CountryStateCityRepository instance =
@@ -43,57 +53,86 @@ class CountryStateCityRepository {
 
   /// Asset path of the bundled data inside a consuming app.
   static const String defaultAssetPrefix =
-      'packages/country_state_city_pro/assets/data';
+      CscAssetDataSource.defaultAssetPrefix;
 
-  /// Bundle the data is read from; `null` means [rootBundle].
-  final AssetBundle? bundle;
-
-  /// Directory of the data files inside the asset bundle.
-  final String assetPrefix;
-
-  /// Whether large files are decoded on a background isolate (not on the
-  /// web, which has none). Keeps the UI smooth on first load; turn it off
-  /// only in widget tests, where isolates do not run under fake time.
-  final bool decodeInBackground;
-
-  AssetBundle get _assets => bundle ?? rootBundle;
+  /// Where the data comes from.
+  final CscDataSource source;
 
   Future<List<CountryModel>>? _countries;
-  Future<Map<int, List<StateModel>>>? _statesByCountry;
-  final Map<String, Future<Map<int, List<CityModel>>>> _citiesByCountry = {};
+  final Map<int, Future<List<StateModel>>> _states = {};
+  final Map<String, Future<Map<int, List<CityModel>>>> _cities = {};
 
   /// All countries, sorted by English name.
-  Future<List<CountryModel>> getCountries() =>
-      _countries ??= _loadCountries().catchError((Object e, StackTrace st) {
-        _countries = null; // Let the next call retry.
-        Error.throwWithStackTrace(e, st);
-      });
+  Future<List<CountryModel>> getCountries() => _countries ??= _cached(
+    () async => List<CountryModel>.unmodifiable(await source.loadCountries()),
+    () => _countries = null,
+  );
 
-  /// States of [country], sorted by name. Empty when the dataset has none.
-  Future<List<StateModel>> getStates(CountryModel country) =>
-      getStatesByCountryId(country.id);
-
-  /// States of the country with [countryId], sorted by name.
-  Future<List<StateModel>> getStatesByCountryId(int countryId) async {
-    final byCountry = await _loadAllStates();
-    return byCountry[countryId] ?? const [];
+  /// Subdivisions of [country] at [level], sorted by name. Empty when the
+  /// dataset has none.
+  Future<List<StateModel>> getStates(
+    CountryModel country, {
+    CscStateLevel level = CscStateLevel.cityBearing,
+  }) async {
+    final all = await _statesOf(country);
+    return switch (level) {
+      CscStateLevel.cityBearing => [
+        for (final s in all)
+          if (s.isCityBearing) s,
+      ],
+      CscStateLevel.topLevel => _topLevel(all),
+    };
   }
 
-  /// Every state of every country.
+  /// States of the country with [countryId], sorted by name.
+  Future<List<StateModel>> getStatesByCountryId(
+    int countryId, {
+    CscStateLevel level = CscStateLevel.cityBearing,
+  }) async {
+    final country = await getCountryById(countryId);
+    return country == null ? const [] : getStates(country, level: level);
+  }
+
+  /// Every city-bearing state of every country.
   Future<List<StateModel>> getAllStates() async {
-    final byCountry = await _loadAllStates();
-    return [for (final list in byCountry.values) ...list];
+    final countries = await getCountries();
+    final lists = await Future.wait([for (final c in countries) getStates(c)]);
+    return [for (final list in lists) ...list];
   }
 
   /// Cities of [state], sorted by name. Empty when the dataset has none.
-  Future<List<CityModel>> getCities(StateModel state) async {
-    final byState = await _loadCitiesOfCountry(state.countryCode);
-    return byState[state.id] ?? const [];
+  ///
+  /// With [includeSubdivisions], cities of the subdivisions inside [state]
+  /// are included too, as for a top-level region. A region that only groups
+  /// others ([StateModel.isCityBearing] false) always includes them.
+  Future<List<CityModel>> getCities(
+    StateModel state, {
+    bool includeSubdivisions = false,
+  }) async {
+    if (state.isCustom) return const [];
+    final country = await findCountry(state.countryCode);
+    if (country == null) return const [];
+    final byState = await _citiesOf(country);
+    final own = byState[state.id] ?? const <CityModel>[];
+    if (!includeSubdivisions && state.isCityBearing) return own;
+    final children = [
+      for (final s in await _statesOf(country))
+        if (s.parentId == state.id) s,
+    ];
+    if (children.isEmpty) return own;
+    final merged = [...own, for (final s in children) ...?byState[s.id]];
+    final keys = {for (final c in merged) c: foldForSearch(c.name)};
+    merged.sort((a, b) => keys[a]!.compareTo(keys[b]!));
+    return List.unmodifiable(merged);
   }
 
   /// All cities of the country with ISO2 code [countryCode], across states.
   Future<List<CityModel>> getCitiesOfCountry(String countryCode) async {
-    final byState = await _loadCitiesOfCountry(countryCode.toUpperCase());
+    final country = await findCountry(countryCode);
+    if (country == null || country.iso2 != countryCode.toUpperCase()) {
+      return const [];
+    }
+    final byState = await _citiesOf(country);
     return [for (final list in byState.values) ...list];
   }
 
@@ -123,12 +162,16 @@ class CountryStateCityRepository {
     return null;
   }
 
-  /// Finds a state of [country] by name or state code, ignoring case and
-  /// accents.
-  Future<StateModel?> findState(CountryModel country, String query) async {
+  /// Finds a subdivision of [country] at [level] by name (in any language
+  /// it has), state code or ISO 3166-2 code, ignoring case and accents.
+  Future<StateModel?> findState(
+    CountryModel country,
+    String query, {
+    CscStateLevel level = CscStateLevel.cityBearing,
+  }) async {
     final folded = foldForSearch(query);
     if (folded.isEmpty) return null;
-    final states = await getStates(country);
+    final states = await getStates(country, level: level);
     for (final s in states) {
       if (foldForSearch(s.name) == folded ||
           s.stateCode.toLowerCase() == folded ||
@@ -136,14 +179,26 @@ class CountryStateCityRepository {
         return s;
       }
     }
+    for (final s in states) {
+      if (s.translations.values.any((t) => foldForSearch(t) == folded)) {
+        return s;
+      }
+    }
     return null;
   }
 
   /// Finds a city of [state] by name, ignoring case and accents.
-  Future<CityModel?> findCity(StateModel state, String query) async {
+  Future<CityModel?> findCity(
+    StateModel state,
+    String query, {
+    bool includeSubdivisions = false,
+  }) async {
     final folded = foldForSearch(query);
     if (folded.isEmpty) return null;
-    final cities = await getCities(state);
+    final cities = await getCities(
+      state,
+      includeSubdivisions: includeSubdivisions,
+    );
     for (final c in cities) {
       if (foldForSearch(c.name) == folded) return c;
     }
@@ -158,96 +213,139 @@ class CountryStateCityRepository {
     return null;
   }
 
-  /// Drops every cached list, so the next call reads the assets again.
+  /// Finds a subdivision by [StateModel.id] within [country].
+  Future<StateModel?> getStateById(CountryModel country, int id) async {
+    for (final s in await _statesOf(country)) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// The city closest to the point, for example to prefill an address from
+  /// the device location. Only cities with coordinates are considered.
+  ///
+  /// Pass [countryCode] (ISO2) to search one country, which is faster and
+  /// keeps the answer inside it. Otherwise countries are searched nearest
+  /// first, using the box around each country's cities, and only as many
+  /// as needed are loaded. Returns `null` when no city lies within
+  /// [maxDistanceKm].
+  Future<CityModel?> nearestCity(
+    double latitude,
+    double longitude, {
+    String? countryCode,
+    double? maxDistanceKm,
+  }) async {
+    final countries = await getCountries();
+    final List<(CountryModel, double)> candidates;
+    if (countryCode != null) {
+      final upper = countryCode.toUpperCase();
+      candidates = [
+        for (final c in countries)
+          if (c.iso2 == upper) (c, 0),
+      ];
+    } else {
+      candidates = [
+        for (final c in countries)
+          if (c.citiesBounds case final bounds?)
+            (c, bounds.distanceKmTo(latitude, longitude)),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    }
+    CityModel? best;
+    var bestKm = maxDistanceKm ?? double.infinity;
+    for (final (country, boundKm) in candidates) {
+      // Boxes are rounded to 0.01°: allow ~2 km of slack.
+      if (boundKm - 2 > bestKm) break;
+      final byState = await _citiesOf(country);
+      for (final list in byState.values) {
+        for (final city in list) {
+          final km = city.distanceKmTo(latitude, longitude);
+          if (km != null && km < bestKm) {
+            bestKm = km;
+            best = city;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /// Every currency in use, sorted by code, with the countries using it.
+  Future<List<CurrencyModel>> getCurrencies() async {
+    final byCode = <String, List<CountryModel>>{};
+    for (final c in await getCountries()) {
+      if (c.currency.isEmpty) continue;
+      byCode.putIfAbsent(c.currency, () => []).add(c);
+    }
+    final codes = byCode.keys.toList()..sort();
+    return [
+      for (final code in codes)
+        CurrencyModel(
+          code: code,
+          name: byCode[code]!.first.currencyName,
+          symbol: byCode[code]!.first.currencySymbol,
+          countryCodes: [for (final c in byCode[code]!) c.iso2],
+        ),
+    ];
+  }
+
+  /// Every time zone in use, once each, sorted by UTC offset then name.
+  Future<List<CountryTimezone>> getTimezones() async {
+    final byZone = <String, CountryTimezone>{};
+    for (final c in await getCountries()) {
+      for (final t in c.timezones) {
+        if (t.zoneName.isNotEmpty) byZone.putIfAbsent(t.zoneName, () => t);
+      }
+    }
+    return byZone.values.toList()..sort((a, b) {
+      final byOffset = a.offsetMinutes.compareTo(b.offsetMinutes);
+      return byOffset != 0 ? byOffset : a.zoneName.compareTo(b.zoneName);
+    });
+  }
+
+  /// Drops every cached list, so the next call reads the source again.
   void clearCache() {
     _countries = null;
-    _statesByCountry = null;
-    _citiesByCountry.clear();
+    _states.clear();
+    _cities.clear();
   }
 
-  Future<List<CountryModel>> _loadCountries() async {
-    final raw = await _assets.loadString('$assetPrefix/countries.json');
-    final list = await _decodeList(raw);
-    return List<CountryModel>.unmodifiable([
-      for (final item in list)
-        CountryModel.fromJson(Map<String, dynamic>.from(item as Map)),
-    ]);
-  }
+  Future<List<StateModel>> _statesOf(CountryModel country) =>
+      _states[country.id] ??= _cached(
+        () async =>
+            List<StateModel>.unmodifiable(await source.loadStates(country)),
+        () => _states.remove(country.id),
+      );
 
-  Future<Map<int, List<StateModel>>> _loadAllStates() => _statesByCountry ??=
-      () async {
-        final countries = await getCountries();
-        final codes = {for (final c in countries) c.id: c.iso2};
-        final raw = await _assets.loadString('$assetPrefix/states.json');
-        final rows = await _decodeList(raw);
-        final byCountry = <int, List<StateModel>>{};
-        for (final row in rows) {
-          final r = row as List<dynamic>;
-          final countryId = r[2] as int;
-          byCountry
-              .putIfAbsent(countryId, () => [])
-              .add(StateModel.fromRow(r, countryCode: codes[countryId] ?? ''));
+  Future<Map<int, List<CityModel>>> _citiesOf(CountryModel country) =>
+      _cities[country.iso2] ??= _cached(() async {
+        final states = await _statesOf(country);
+        final cities = await source.loadCities(country, states);
+        final byState = <int, List<CityModel>>{};
+        for (final c in cities) {
+          byState.putIfAbsent(c.stateId, () => []).add(c);
         }
-        return <int, List<StateModel>>{
-          for (final e in byCountry.entries)
-            e.key: List<StateModel>.unmodifiable(e.value),
+        return {
+          for (final e in byState.entries)
+            e.key: List<CityModel>.unmodifiable(e.value),
         };
-      }().catchError((Object e, StackTrace st) {
-        _statesByCountry = null;
-        Error.throwWithStackTrace(e, st);
-      });
+      }, () => _cities.remove(country.iso2));
 
-  Future<Map<int, List<CityModel>>> _loadCitiesOfCountry(String iso2) {
-    if (iso2.isEmpty) return Future.value(const {});
-    return _citiesByCountry[iso2] ??=
-        () async {
-          final String raw;
-          try {
-            raw = await _assets.loadString('$assetPrefix/cities/$iso2.json');
-          } on FlutterError {
-            return const <
-              int,
-              List<CityModel>
-            >{}; // No cities for this country.
-          }
-          final decoded = await _decodeMap(raw);
-          final states = await _loadAllStates();
-          final stateById = <int, StateModel>{};
-          for (final list in states.values) {
-            for (final s in list) {
-              if (s.countryCode == iso2) stateById[s.id] = s;
-            }
-          }
-          final result = <int, List<CityModel>>{};
-          decoded.forEach((key, value) {
-            final state = stateById[int.parse(key)];
-            if (state == null) return;
-            result[state.id] = List<CityModel>.unmodifiable([
-              for (final row in value as List<dynamic>)
-                CityModel.fromRow(row as List<dynamic>, state),
-            ]);
-          });
-          return result;
-        }().catchError((Object e, StackTrace st) {
-          _citiesByCountry.remove(iso2);
-          Error.throwWithStackTrace(e, st);
-        });
+  /// Top-level entries: those without a parent in the same country.
+  static List<StateModel> _topLevel(List<StateModel> all) {
+    final ids = {for (final s in all) s.id};
+    return [
+      for (final s in all)
+        if (s.parentId == null || !ids.contains(s.parentId)) s,
+    ];
   }
 
-  bool _background(String raw) =>
-      decodeInBackground && !kIsWeb && raw.length > _backgroundThreshold;
-
-  // Below this size an isolate costs more than it saves.
-  static const int _backgroundThreshold = 50 * 1024;
-
-  Future<List<dynamic>> _decodeList(String raw) async =>
-      _background(raw) ? compute(_jsonList, raw) : _jsonList(raw);
-
-  Future<Map<String, dynamic>> _decodeMap(String raw) async =>
-      _background(raw) ? compute(_jsonMap, raw) : _jsonMap(raw);
+  /// Runs [load]; on failure calls [reset] so the next call retries, and
+  /// rethrows with the original stack trace.
+  static Future<T> _cached<T>(
+    Future<T> Function() load,
+    void Function() reset,
+  ) => load().catchError((Object e, StackTrace st) {
+    reset();
+    Error.throwWithStackTrace(e, st);
+  });
 }
-
-List<dynamic> _jsonList(String raw) => jsonDecode(raw) as List<dynamic>;
-
-Map<String, dynamic> _jsonMap(String raw) =>
-    jsonDecode(raw) as Map<String, dynamic>;

@@ -4,3 +4,4 @@ tool/legacy/
 .fvm/
 build/
 .dart_tool/
+test/goldens/

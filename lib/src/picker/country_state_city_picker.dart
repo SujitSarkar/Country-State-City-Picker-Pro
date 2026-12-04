@@ -45,7 +45,7 @@ class CountryStateCityPicker extends StatefulWidget {
     this.dialogColor,
     this.style = const CscPickerStyle(),
     this.mode = CscPickerMode.bottomSheet,
-    this.labels = const CscLabels(),
+    this.labels,
     this.showFieldLabels = true,
     this.initialCountry,
     this.initialState,
@@ -60,6 +60,10 @@ class CountryStateCityPicker extends StatefulWidget {
     this.showPhoneCode = false,
     this.countryNameLocale,
     this.allowCustomCity = true,
+    this.allowCustomState = true,
+    this.stateLevel = CscStateLevel.cityBearing,
+    this.groupStatesByRegion = false,
+    this.showClearButton = false,
     this.enabled = true,
     this.direction = Axis.vertical,
     this.spacing = 16,
@@ -117,8 +121,9 @@ class CountryStateCityPicker extends StatefulWidget {
   /// How the selection list opens; a bottom sheet by default.
   final CscPickerMode mode;
 
-  /// Every text the picker shows; override to translate.
-  final CscLabels labels;
+  /// Every text the picker shows. When `null` (the default), the built-in
+  /// labels for the app's locale ([CscLabels.of]).
+  final CscLabels? labels;
 
   /// Whether the fields get [CscLabels.countryLabel] etc. as `labelText`.
   final bool showFieldLabels;
@@ -166,11 +171,38 @@ class CountryStateCityPicker extends StatefulWidget {
   final bool showPhoneCode;
 
   /// Language for country names, for example `'fr'`, `'de'`, `'es'`,
-  /// `'ja'`, `'pt-BR'`. Falls back to English when there is no translation.
+  /// `'ja'`, `'pt-BR'`. When `null` (the default), the app's locale. Falls
+  /// back to English when there is no translation; pass `'en'` to always
+  /// use English names.
   final String? countryNameLocale;
 
   /// Whether the user may type a city that is not in the list.
   final bool allowCustomCity;
+
+  /// Whether the user may type a state for a country that has none in the
+  /// data, such as Gibraltar and Macao. Typed-in states arrive as
+  /// [StateModel.custom], and the city list then offers the country's
+  /// cities. Countries with states always pick from their list.
+  ///
+  /// A saved [initialState] that is no longer in the list is also kept as
+  /// a custom state.
+  final bool allowCustomState;
+
+  /// Which subdivisions the state field offers: the level cities belong to
+  /// (the default), or the top level, such as Italian regions instead of
+  /// provinces. With [CscStateLevel.topLevel], a region's cities include
+  /// those of its subdivisions.
+  ///
+  /// This sets [CountryStateCityController.stateLevel] on the controller.
+  final CscStateLevel stateLevel;
+
+  /// Whether the state list shows subdivisions under section headers of
+  /// their larger region (for example Italian provinces under their region).
+  final bool groupStatesByRegion;
+
+  /// Whether filled fields show a button that clears them (and the fields
+  /// after them), for optional fields.
+  final bool showClearButton;
 
   /// Whether the fields can be tapped.
   final bool enabled;
@@ -251,7 +283,24 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
 
   void _attach(CountryStateCityController? external) {
     _controller = external ?? (_ownController ??= CountryStateCityController());
+    _controller.stateLevel = widget.stateLevel;
     _controller.addListener(_onControllerChanged);
+  }
+
+  CscLabels get _labels => widget.labels ?? CscLabels.of(context);
+
+  /// Language for country (and state) names: the explicit one, or the
+  /// app's.
+  String? get _nameLocale =>
+      widget.countryNameLocale ??
+      Localizations.maybeLocaleOf(context)?.toLanguageTag();
+
+  String? _syncedLocale;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized && _nameLocale != _syncedLocale) _syncText();
   }
 
   @override
@@ -261,6 +310,8 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
       _controller.removeListener(_onControllerChanged);
       _attach(widget.controller);
       _onControllerChanged();
+    } else if (oldWidget.stateLevel != widget.stateLevel) {
+      _controller.stateLevel = widget.stateLevel;
     }
     if (oldWidget.countryNameLocale != widget.countryNameLocale ||
         oldWidget.country != widget.country ||
@@ -303,6 +354,7 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
         country: country,
         state: state,
         city: city,
+        allowCustomState: widget.allowCustomState,
         allowCustomCity: widget.allowCustomCity,
       );
       if (!mounted) return;
@@ -346,8 +398,9 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
       if (text.text != value) text.text = value;
     }
 
-    set(_countryText, c.country?.localizedName(widget.countryNameLocale) ?? '');
-    set(_stateText, c.state?.name ?? '');
+    final locale = _syncedLocale = _nameLocale;
+    set(_countryText, c.country?.localizedName(locale) ?? '');
+    set(_stateText, c.state?.localizedName(locale) ?? '');
     set(_cityText, c.city?.name ?? '');
   }
 
@@ -378,8 +431,8 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
         widget.flagBuilder?.call(context, c) ?? CountryFlag(c),
   );
 
-  CscOption<CountryModel> _countryOption(CountryModel c) {
-    final localized = c.localizedName(widget.countryNameLocale);
+  CscOption<CountryModel> _countryOption(CountryModel c, String? locale) {
+    final localized = c.localizedName(locale);
     return CscOption(
       value: c,
       label: localized,
@@ -410,9 +463,9 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
       for (final code in widget.favoriteCountries)
         ...countries.where((c) => c.iso2 == code.toUpperCase()),
     ];
-    final locale = widget.countryNameLocale;
-    final options = [for (final c in countries) _countryOption(c)];
-    if (locale != null && locale.isNotEmpty) {
+    final locale = _nameLocale;
+    final options = [for (final c in countries) _countryOption(c, locale)];
+    if (options.any((o) => o.label != o.value.name)) {
       // Translated names are re-sorted, ignoring accents (É next to E).
       options.sort(
         (a, b) => foldForSearch(a.label).compareTo(foldForSearch(b.label)),
@@ -420,13 +473,13 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
     }
     final picked = await showCscSelection<CountryModel>(
       context: context,
-      title: widget.labels.resolvedCountryTitle,
+      title: _labels.resolvedCountryTitle,
       options: options,
-      pinned: [for (final c in favorites) _countryOption(c)],
+      pinned: [for (final c in favorites) _countryOption(c, locale)],
       selected: _controller.country,
       mode: widget.mode,
       style: _style,
-      labels: widget.labels,
+      labels: _labels,
       itemBuilder: widget.countryItemBuilder,
     );
     if (picked != null && mounted) await _controller.selectCountry(picked);
@@ -434,33 +487,44 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
 
   Future<void> _pickState() async {
     if (_controller.country == null) {
-      _message(widget.labels.selectCountryFirst);
+      _message(_labels.selectCountryFirst);
       return;
     }
+    final country = _controller.country!;
     await _whileLoading(() => _controller.isLoadingStates);
-    if (!mounted) return;
+    if (!mounted || _controller.country != country) return;
     final states = _controller.states;
+    final locale = _nameLocale;
     final names = <String, int>{};
     for (final s in states) {
       names[s.name] = (names[s.name] ?? 0) + 1;
     }
     final picked = await showCscSelection<StateModel>(
       context: context,
-      title: widget.labels.resolvedStateTitle,
+      title: _labels.resolvedStateTitle,
       options: [
         for (final s in states)
           CscOption(
             value: s,
-            label: s.name,
+            label: s.localizedName(locale),
             // Disambiguate same-named entries, e.g. Minsk city / Minsk oblast.
             subtitle: (names[s.name] ?? 0) > 1 ? _capitalize(s.type) : null,
-            searchTerms: [s.stateCode, if (s.parentName != null) s.parentName!],
+            group: widget.groupStatesByRegion ? s.parentName : null,
+            searchTerms: [
+              s.stateCode,
+              if (s.localizedName(locale) != s.name) s.name,
+              if (!widget.groupStatesByRegion && s.parentName != null)
+                s.parentName!,
+            ],
           ),
       ],
       selected: _controller.state,
       mode: widget.mode,
       style: _style,
-      labels: widget.labels,
+      labels: _labels,
+      customValue: widget.allowCustomState && states.isEmpty
+          ? (text) => StateModel.custom(text, country)
+          : null,
       itemBuilder: widget.stateItemBuilder,
     );
     if (picked != null && mounted) await _controller.selectState(picked);
@@ -471,8 +535,8 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
     if (state == null) {
       _message(
         _controller.country == null
-            ? widget.labels.selectCountryFirst
-            : widget.labels.selectStateFirst,
+            ? _labels.selectCountryFirst
+            : _labels.selectStateFirst,
       );
       return;
     }
@@ -480,14 +544,14 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
     if (!mounted || _controller.state != state) return;
     final picked = await showCscSelection<CityModel>(
       context: context,
-      title: widget.labels.resolvedCityTitle,
+      title: _labels.resolvedCityTitle,
       options: [
         for (final c in _controller.cities) CscOption(value: c, label: c.name),
       ],
       selected: _controller.city,
       mode: widget.mode,
       style: _style,
-      labels: widget.labels,
+      labels: _labels,
       customValue: widget.allowCustomCity
           ? (text) => CityModel.custom(text, state)
           : null,
@@ -501,32 +565,66 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
   static String _capitalize(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-  static const InputDecoration _defaultDecoration = InputDecoration(
-    isDense: true,
-    border: OutlineInputBorder(),
-  );
+  /// Rounded outline, unless the app's [InputDecorationTheme] sets a
+  /// border of its own.
+  InputDecoration _defaultDecoration(BuildContext context) =>
+      Theme.of(context).inputDecorationTheme.border == null
+      ? const InputDecoration(
+          isDense: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(12)),
+          ),
+        )
+      : const InputDecoration(isDense: true);
 
   InputDecoration _decoration(
+    BuildContext context,
     InputDecoration? specific,
     String label,
     String hint, {
     required bool loading,
+    required bool hasValue,
+    required VoidCallback onClear,
     Widget? prefix,
   }) {
-    final base = specific ?? widget.textFieldDecoration ?? _defaultDecoration;
+    final base =
+        specific ?? widget.textFieldDecoration ?? _defaultDecoration(context);
+    const arrow = Icon(Icons.keyboard_arrow_down_rounded);
+    final Widget suffix;
+    if (loading) {
+      suffix = const Padding(
+        padding: EdgeInsets.all(12),
+        child: SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    } else if (base.suffixIcon != null) {
+      suffix = base.suffixIcon!;
+    } else if (widget.showClearButton && hasValue && widget.enabled) {
+      suffix = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: _labels.clear,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close_rounded, size: 20),
+            onPressed: onClear,
+          ),
+          const Padding(
+            padding: EdgeInsetsDirectional.only(end: 8),
+            child: arrow,
+          ),
+        ],
+      );
+    } else {
+      suffix = arrow;
+    }
     return base.copyWith(
       labelText: base.labelText ?? (widget.showFieldLabels ? label : null),
       hintText: base.hintText ?? hint,
       prefixIcon: base.prefixIcon ?? prefix,
-      suffixIcon: loading
-          ? const Padding(
-              padding: EdgeInsets.all(12),
-              child: SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          : base.suffixIcon ?? const Icon(Icons.arrow_drop_down),
+      suffixIcon: suffix,
     );
   }
 
@@ -553,8 +651,9 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final labels = widget.labels;
-    final country = _controller.country;
+    final labels = _labels;
+    final c = _controller;
+    final country = c.country;
     final fields = <Widget>[
       if (widget.showCountry)
         _field(
@@ -562,10 +661,13 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
           onTap: _pickCountry,
           validator: widget.countryValidator,
           decoration: _decoration(
+            context,
             widget.countryDecoration,
             labels.countryLabel,
             labels.countryHint,
-            loading: _controller.isLoadingCountries,
+            loading: c.isLoadingCountries,
+            hasValue: country != null,
+            onClear: () => c.selectCountry(null),
             prefix: widget.showFlag && country != null
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -580,10 +682,13 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
           onTap: _pickState,
           validator: widget.stateValidator,
           decoration: _decoration(
+            context,
             widget.stateDecoration,
             labels.stateLabel,
             labels.stateHint,
-            loading: _controller.isLoadingStates,
+            loading: c.isLoadingStates,
+            hasValue: c.state != null,
+            onClear: () => c.selectState(null),
           ),
         ),
       if (widget.showState && widget.showCity)
@@ -592,10 +697,13 @@ class _CountryStateCityPickerState extends State<CountryStateCityPicker> {
           onTap: _pickCity,
           validator: widget.cityValidator,
           decoration: _decoration(
+            context,
             widget.cityDecoration,
             labels.cityLabel,
             labels.cityHint,
-            loading: _controller.isLoadingCities,
+            loading: c.isLoadingCities,
+            hasValue: c.city != null,
+            onClear: () => c.selectCity(null),
           ),
         ),
     ];

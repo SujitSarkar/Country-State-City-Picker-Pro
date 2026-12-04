@@ -34,20 +34,40 @@ class CountryFlag extends StatelessWidget {
         child: Text(country.emoji, style: TextStyle(fontSize: size)),
       );
     }
+    return CscCodeBadge(country.iso2, size: size);
+  }
+}
+
+/// A small rounded badge showing a short code such as `BD` or `EUR`; the
+/// flag fallback on the web and Windows, and the currency marker in
+/// [showCurrencyPicker].
+class CscCodeBadge extends StatelessWidget {
+  /// Creates a badge showing [code].
+  const CscCodeBadge(this.code, {super.key, this.size = 22});
+
+  /// The text shown.
+  final String code;
+
+  /// Reference size; the text is half of it.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ExcludeSemantics(
       child: Center(
         widthFactor: 1,
         heightFactor: 1,
         child: Container(
-          width: size * 1.45,
-          padding: const EdgeInsets.symmetric(vertical: 2),
+          // A minimum rather than a fixed width, so large text still fits.
+          constraints: BoxConstraints(minWidth: size * 1.45),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
           decoration: BoxDecoration(
             color: scheme.secondaryContainer,
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
-            country.iso2,
+            code,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: size * 0.5,

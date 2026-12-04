@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/geo.dart';
 import 'state_model.dart';
 
 /// A city, town or locality inside a [StateModel].
@@ -82,6 +83,14 @@ class CityModel {
 
   /// Whether [latitude] and [longitude] are both known.
   bool get hasCoordinates => latitude != null && longitude != null;
+
+  /// Distance in kilometres from this city to the given point, or `null`
+  /// when the city has no coordinates.
+  double? distanceKmTo(double latitude, double longitude) {
+    final lat = this.latitude, lng = this.longitude;
+    if (lat == null || lng == null) return null;
+    return distanceKm(lat, lng, latitude, longitude);
+  }
 
   /// Serializes this city; [CityModel.fromJson] reads it back.
   Map<String, dynamic> toJson() => {

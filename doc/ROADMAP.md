@@ -1,58 +1,53 @@
 # Roadmap
 
-1.0.0 covers the core picker: data with coordinates, styling, i18n,
-controller, forms, standalone lists and a query API. These are the next
-steps, ordered by user value against effort. Items are proposals; open an
-issue to discuss or claim one.
+1.0.0 ships everything that was planned for 1.1 and 1.2, plus the
+pluggable data source from 2.0 and the CI, data refresh and golden test
+work. What is left is below. Items are proposals; open an issue to discuss
+or claim one.
 
-## 1.1: Polish what exists
+## Done in 1.0.0
+
+- **Administrative level**: `stateLevel` (`cityBearing`, `topLevel`) and
+  `groupStatesByRegion`; states carry `parentId`.
+- **Countries without states**: `allowCustomState`, and the city list falls
+  back to the country's cities.
+- **Clear buttons**: `showClearButton`.
+- **Label presets**: `CscLabels.forLocale` for 12 languages; labels and
+  country names follow the app locale.
+- **Keyboard and desktop UX**: search autofocus on desktop, arrow and page
+  keys, Enter to pick, Esc to close.
+- **Accessibility**: semantics on rows and headers, tested at 200 % text
+  scale.
+- **RTL**: golden test in Arabic.
+- **Phone field**: `CscPhoneField`.
+- **Postal code validation**: `CscValidators.postalCode`,
+  `CountryModel.isValidPostalCode`.
+- **Nearest city**: `repository.nearestCity`, using per-country bounding
+  boxes so only nearby countries are loaded.
+- **Currency and time zone pickers**: `showCurrencyPicker`,
+  `showTimezonePicker`.
+- **Pluggable data source**: `CscDataSource`, with `CscAssetDataSource` as
+  the default.
+- **CI**, **data refresh workflow** and **golden tests**: see
+  `.github/workflows`.
+
+## Next
 
 | Feature | Why | Notes |
 |---|---|---|
-| Choose the administrative level | Some apps want Bangladesh divisions or Italian regions rather than districts/provinces | Data already keeps `parentName`. Add `parentId` to states and a `stateLevel` option (`cityBearing`, `topLevel`), or group the list under region headers. |
-| Countries without states | ~20 small territories have no states, so no city can be picked | `allowCustomState`, or let the city field load `getCitiesOfCountry` directly. |
-| Clear buttons | Optional fields need a way back to "none" | `showClearButton` per field; calls `controller.selectCountry(null)` etc. |
-| Built-in label presets | Most apps only need a handful of languages | `CscLabels.forLocale(Locale)` for en, es, fr, de, pt, ar, hi, bn, zh, ja, ru, tr. Pick country names from the app locale automatically. |
-| Keyboard and desktop UX | Web and desktop users expect arrows, Enter and Esc | Autofocus search on desktop, arrow-key highlight, Enter to pick. |
-| Accessibility audit | Screen readers and large text | Semantics on list rows (partly done), test with TalkBack and VoiceOver, check 200 % text scale. |
-| RTL check | Arabic, Persian and Hebrew apps | Golden tests in RTL. |
-
-## 1.2: New capabilities on the same data
-
-| Feature | Why | Notes |
-|---|---|---|
-| Phone field | Very common pairing with a country picker | `CscPhoneField`: dial-code prefix from `showCountryPicker`, optional validation. |
-| Postal code validation | Address forms | dr5hn has `postal_code_format` and `postal_code_regex` per country. Add them to `countries.json` (~20 KB). |
-| Nearest city lookup | Prefill the address from GPS | `repository.nearestCity(lat, lng, {countryCode})` with a simple grid index over the per-country files. |
-| Localized state names | Full i18n | dr5hn has state translations (~2 MB for all languages). Offer them as an optional asset pack (see below) rather than bundling. |
-| Currency and time zone pickers | Data is already bundled | Thin wrappers over `showCscSelection`. |
-
-## 2.0: Data delivery and size
-
-Flutter bundles every asset a package declares; an app cannot drop part of
-it. Today the data costs about 2.7 MB compressed. Options, in order of
-preference:
-
-1. **Split the data into packages.** For example `country_state_city_pro`
-   (widgets plus countries and states, a few hundred KB) and
-   `country_state_city_pro_cities` (cities). Apps that only need
-   country/state stop paying for 166k cities. This is a breaking change,
-   so do it in 2.0.
-2. **Pluggable data source.** Turn `CountryStateCityRepository` into an
-   interface, keep the bundled implementation, and allow a remote or custom
-   source (an app's own API or JSON, cached on device).
-3. Binary or gzip asset encoding. This only matters if (1) is not done:
-   stores already compress assets inside APK and IPA files.
+| Screen reader pass on devices | Widget tests check semantics, not the spoken result | Test with TalkBack and VoiceOver on real devices and fix what they find. |
+| Localized state names | Full i18n | dr5hn has state translations (~2 MB for all languages). `StateModel.translations` and `localizedName` are in place; ship the data as an optional package, or supply it through a custom `CscDataSource`. |
+| Split the data into packages (2.0) | Flutter bundles every asset a package declares; the data costs about 2.7 MB compressed | For example `country_state_city_pro` (widgets, countries and states) and `country_state_city_pro_cities`. Apps that only need country and state stop paying for 166k cities. Breaking, so 2.0. |
+| Binary asset encoding | Smaller downloads | Only worth it if the split is not done: stores already compress assets inside APK and IPA files. |
 
 ## Maintenance
 
-- **CI**: GitHub Actions running `dart format`, `flutter analyze`,
-  `flutter test` and `pana` on every pull request, on the minimum (3.47)
-  and latest stable Flutter.
-- **Data refresh**: a scheduled workflow that downloads the latest dr5hn
-  release, runs `tool/build_data.dart` and opens a pull request with the
-  diff summary. Bump `CountryStateCityRepository.dataVersion`.
+- **Data refresh**: `.github/workflows/data_refresh.yml` checks for a new
+  dr5hn release each month, rebuilds `assets/data` with
+  `tool/build_data.dart`, bumps `CountryStateCityRepository.dataVersion`
+  and opens a pull request. Review the counts and tests before merging.
 - **Data fixes**: send corrections upstream to dr5hn, so every consumer
   benefits and fixes survive regeneration (see PR #9 for why hand-edited
   ids are risky).
-- **Golden tests**: light and dark themes, each picker mode.
+- **Goldens**: regenerate on macOS after an intended visual change with
+  `flutter test --update-goldens --tags golden`.

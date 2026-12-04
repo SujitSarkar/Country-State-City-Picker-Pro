@@ -1,16 +1,25 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/geo.dart';
+
 /// A time zone used in a country, for example `Asia/Dhaka` / `UTC+06:00`.
 @immutable
 class CountryTimezone {
   /// Creates a time zone entry.
-  const CountryTimezone({required this.zoneName, required this.gmtOffset});
+  const CountryTimezone({
+    required this.zoneName,
+    required this.gmtOffset,
+    this.abbreviation = '',
+    this.name = '',
+  });
 
   /// Parses an entry of the bundled `countries.json`.
   factory CountryTimezone.fromJson(Map<String, dynamic> json) =>
       CountryTimezone(
         zoneName: json['zone'] as String? ?? '',
         gmtOffset: json['offset'] as String? ?? '',
+        abbreviation: json['abbr'] as String? ?? '',
+        name: json['name'] as String? ?? '',
       );
 
   /// IANA zone name, for example `Asia/Dhaka`.
@@ -19,8 +28,32 @@ class CountryTimezone {
   /// Offset from UTC as text, for example `UTC+06:00`.
   final String gmtOffset;
 
+  /// Abbreviation, for example `BDT`.
+  final String abbreviation;
+
+  /// Descriptive name, for example `Bangladesh Standard Time`.
+  final String name;
+
+  /// [gmtOffset] in minutes, for example `360` for `UTC+06:00`; `0` when it
+  /// cannot be read.
+  int get offsetMinutes {
+    final m = RegExp(r'([+-])(\d{1,2}):?(\d{2})?').firstMatch(gmtOffset);
+    if (m == null) return 0;
+    final minutes = int.parse(m.group(2)!) * 60 + int.parse(m.group(3) ?? '0');
+    return m.group(1) == '-' ? -minutes : minutes;
+  }
+
+  /// The last part of [zoneName] in readable form, for example `New York`
+  /// for `America/New_York`.
+  String get city => zoneName.split('/').last.replaceAll('_', ' ');
+
   /// Serializes this entry in the same shape [CountryTimezone.fromJson] reads.
-  Map<String, dynamic> toJson() => {'zone': zoneName, 'offset': gmtOffset};
+  Map<String, dynamic> toJson() => {
+    'zone': zoneName,
+    'offset': gmtOffset,
+    if (abbreviation.isNotEmpty) 'abbr': abbreviation,
+    if (name.isNotEmpty) 'name': name,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -61,6 +94,9 @@ class CountryModel {
     this.emoji = '',
     this.timezones = const [],
     this.translations = const {},
+    this.postalCodeFormat = '',
+    this.postalCodeRegex = '',
+    this.citiesBounds,
   });
 
   /// Parses an entry of the bundled `countries.json`.
@@ -90,6 +126,9 @@ class CountryModel {
     translations: Map<String, String>.from(
       (json['translations'] as Map?) ?? const {},
     ),
+    postalCodeFormat: json['postal_format'] as String? ?? '',
+    postalCodeRegex: json['postal_regex'] as String? ?? '',
+    citiesBounds: CscGeoBounds.fromList(json['bbox']),
   );
 
   /// Stable numeric id from the dataset.
@@ -153,6 +192,35 @@ class CountryModel {
   /// `zh-CN`, ...).
   final Map<String, String> translations;
 
+  /// Postal code pattern, `#` for a digit and `@` for a letter, for example
+  /// `#####-####`; empty when the country has none or it is unknown.
+  final String postalCodeFormat;
+
+  /// Regular expression a postal code must match, for example
+  /// `^\d{5}(-\d{4})?$`; empty when unknown.
+  final String postalCodeRegex;
+
+  /// Box around the bundled cities of the country, used by
+  /// [CountryStateCityRepository.nearestCity]; `null` without city data.
+  final CscGeoBounds? citiesBounds;
+
+  /// Whether postal codes can be checked with [isValidPostalCode].
+  bool get hasPostalCodeFormat => postalCodeRegex.isNotEmpty;
+
+  /// Whether [code] is a valid postal code for this country. Surrounding
+  /// spaces and letter case are ignored. Returns `true` when the country
+  /// has no known pattern ([hasPostalCodeFormat] is false).
+  bool isValidPostalCode(String code) {
+    if (!hasPostalCodeFormat) return true;
+    final RegExp pattern;
+    try {
+      pattern = RegExp(postalCodeRegex, caseSensitive: false);
+    } on FormatException {
+      return true;
+    }
+    return pattern.hasMatch(code.trim());
+  }
+
   /// [phoneCode] with a leading `+`, or an empty string when unknown.
   String get dialCode => phoneCode.isEmpty ? '' : '+$phoneCode';
 
@@ -190,6 +258,9 @@ class CountryModel {
     'emoji': emoji,
     'timezones': [for (final t in timezones) t.toJson()],
     'translations': translations,
+    if (postalCodeFormat.isNotEmpty) 'postal_format': postalCodeFormat,
+    if (postalCodeRegex.isNotEmpty) 'postal_regex': postalCodeRegex,
+    if (citiesBounds != null) 'bbox': citiesBounds!.toList(),
   };
 
   @override

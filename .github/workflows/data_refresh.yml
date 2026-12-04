@@ -1,0 +1,99 @@
+name: Data refresh
+
+# Rebuilds assets/data from the latest dr5hn countries-states-cities-database
+# release and opens a pull request with the result. Review the counts in the
+# pull request and the test results before merging.
+
+on:
+  schedule:
+    - cron: '0 6 1 * *' # monthly
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Upstream release tag (empty for the latest)'
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM: dr5hn/countries-states-cities-database
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Compare releases
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then
+            tag=$(gh release view --repo "$UPSTREAM" --json tagName --jq .tagName)
+          fi
+          current=$(grep -oE "dataVersion = '[^']+'" \
+            lib/src/data/country_state_city_repository.dart | cut -d"'" -f2)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "Bundled: $current, upstream: $tag"
+
+      - name: Download
+        if: steps.release.outputs.tag != steps.release.outputs.current
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          dir="$RUNNER_TEMP/dr5hn"
+          mkdir -p "$dir"
+          base="https://raw.githubusercontent.com/$UPSTREAM/$TAG/json"
+          curl -fsSL "$base/countries.json" -o "$dir/countries.json"
+          curl -fsSL "$base/states.json" -o "$dir/states.json"
+          gh release download "$TAG" --repo "$UPSTREAM" \
+            --pattern 'csv-cities.csv.gz' --dir "$dir"
+          gunzip -c "$dir/csv-cities.csv.gz" > "$dir/cities.csv"
+
+      - name: Build
+        id: build
+        if: steps.release.outputs.tag != steps.release.outputs.current
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          flutter pub get
+          summary=$(dart run tool/build_data.dart "$RUNNER_TEMP/dr5hn" tool/legacy --version "$TAG")
+          echo "$summary"
+          echo "summary=$summary" >> "$GITHUB_OUTPUT"
+          before=$(git show HEAD:assets/data/states.json | wc -c)
+          after=$(wc -c < assets/data/states.json)
+          echo "states_size=$before -> $after bytes" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        id: test
+        if: steps.release.outputs.tag != steps.release.outputs.current
+        continue-on-error: true
+        run: flutter test --exclude-tags golden
+
+      - name: Open pull request
+        if: steps.release.outputs.tag != steps.release.outputs.current
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: data/${{ steps.release.outputs.tag }}
+          commit-message: 'Update data to ${{ steps.release.outputs.tag }}'
+          title: 'Update data to dr5hn ${{ steps.release.outputs.tag }}'
+          body: |
+            Rebuilt `assets/data` from dr5hn `${{ steps.release.outputs.tag }}`
+            (was `${{ steps.release.outputs.current }}`).
+
+            - Build: ${{ steps.build.outputs.summary }}
+            - states.json: ${{ steps.build.outputs.states_size }}
+            - Tests: **${{ steps.test.outcome }}**
+
+            Check the counts against the previous release, look at failing
+            tests (names may have changed upstream), and add a CHANGELOG entry
+            before merging.

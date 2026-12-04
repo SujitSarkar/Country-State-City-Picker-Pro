@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'data/country_state_city_repository.dart';
@@ -23,11 +25,28 @@ import 'models/state_model.dart';
 class CountryStateCityController extends ChangeNotifier {
   /// Creates a controller that reads data from [repository], by default the
   /// shared [CountryStateCityRepository.instance].
-  CountryStateCityController({CountryStateCityRepository? repository})
-    : repository = repository ?? CountryStateCityRepository.instance;
+  CountryStateCityController({
+    CountryStateCityRepository? repository,
+    this._stateLevel = CscStateLevel.cityBearing,
+  }) : repository = repository ?? CountryStateCityRepository.instance;
 
   /// Where countries, states and cities are loaded from.
   final CountryStateCityRepository repository;
+
+  CscStateLevel _stateLevel;
+
+  /// Which subdivisions [states] holds. Changing it reloads the states of
+  /// the selected country and clears the state and city.
+  CscStateLevel get stateLevel => _stateLevel;
+  set stateLevel(CscStateLevel value) {
+    if (value == _stateLevel) return;
+    _stateLevel = value;
+    final country = _country;
+    if (country != null) {
+      _country = null;
+      unawaited(selectCountry(country));
+    }
+  }
 
   CountryModel? _country;
   StateModel? _state;
@@ -47,7 +66,7 @@ class CountryStateCityController extends ChangeNotifier {
   /// The selected country, or `null`.
   CountryModel? get country => _country;
 
-  /// The selected state, or `null`.
+  /// The selected state, or `null`. May be a [StateModel.custom] entry.
   StateModel? get state => _state;
 
   /// The selected city, or `null`. May be a [CityModel.custom] entry.
@@ -124,7 +143,7 @@ class CountryStateCityController extends ChangeNotifier {
     _loadingStates = true;
     _notify();
     try {
-      final states = await repository.getStates(country);
+      final states = await repository.getStates(country, level: _stateLevel);
       if (request != _stateRequest) return;
       _states = states;
       _error = null;
@@ -152,7 +171,10 @@ class CountryStateCityController extends ChangeNotifier {
     _loadingCities = true;
     _notify();
     try {
-      final cities = await repository.getCities(state);
+      final cities = await repository.getCities(
+        state,
+        includeSubdivisions: _stateLevel == CscStateLevel.topLevel,
+      );
       if (request != _cityRequest) return;
       _cities = cities;
       _error = null;
@@ -175,14 +197,16 @@ class CountryStateCityController extends ChangeNotifier {
   ///
   /// [country] may be an ISO2 or ISO3 code or a name in any bundled
   /// language; [state] a name or state code; [city] a name. Matching ignores
-  /// case and accents. When [city] is not found and [allowCustomCity] is
-  /// true, it is kept as a [CityModel.custom] entry.
+  /// case and accents. When [state] is not found and [allowCustomState] is
+  /// true, it is kept as a [StateModel.custom] entry; likewise [city] with
+  /// [allowCustomCity] and [CityModel.custom].
   ///
   /// Returns `true` when every given value resolved.
   Future<bool> selectByName({
     String? country,
     String? state,
     String? city,
+    bool allowCustomState = false,
     bool allowCustomCity = true,
   }) async {
     if (country == null || country.trim().isEmpty) return state == null;
@@ -190,11 +214,19 @@ class CountryStateCityController extends ChangeNotifier {
     if (c == null) return false;
     await selectCountry(c);
     if (state == null || state.trim().isEmpty) return city == null;
-    final s = await repository.findState(c, state);
-    if (s == null || _country != c) return false;
+    var s = await repository.findState(c, state, level: _stateLevel);
+    if (_country != c) return false;
+    if (s == null) {
+      if (!allowCustomState) return false;
+      s = StateModel.custom(state.trim(), c);
+    }
     await selectState(s);
     if (city == null || city.trim().isEmpty) return true;
-    final found = await repository.findCity(s, city);
+    final found = await repository.findCity(
+      s,
+      city,
+      includeSubdivisions: _stateLevel == CscStateLevel.topLevel,
+    );
     if (_state != s) return false;
     if (found != null) {
       selectCity(found);
@@ -205,6 +237,39 @@ class CountryStateCityController extends ChangeNotifier {
       return true;
     }
     return false;
+  }
+
+  /// Selects the city nearest to the point, with its state and country, for
+  /// example to prefill an address from the device location.
+  ///
+  /// [countryCode] limits the search to one country. Returns the city, or
+  /// `null` (selection unchanged) when none is within [maxDistanceKm].
+  Future<CityModel?> selectNearestCity(
+    double latitude,
+    double longitude, {
+    String? countryCode,
+    double? maxDistanceKm,
+  }) async {
+    final city = await repository.nearestCity(
+      latitude,
+      longitude,
+      countryCode: countryCode,
+      maxDistanceKm: maxDistanceKm,
+    );
+    if (city == null) return null;
+    final country = await repository.findCountry(city.countryCode);
+    if (country == null) return null;
+    var state = await repository.getStateById(country, city.stateId);
+    if (state == null) return null;
+    if (_stateLevel == CscStateLevel.topLevel && !state.isTopLevel) {
+      state = await repository.getStateById(country, state.parentId!) ?? state;
+    }
+    await selectCountry(country);
+    if (_country != country) return null;
+    await selectState(state);
+    if (_state != state) return null;
+    selectCity(city);
+    return city;
   }
 
   /// Clears the selection (the country list stays loaded).

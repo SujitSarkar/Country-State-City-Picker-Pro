@@ -5,8 +5,13 @@ keeps compiling.
 
 ### Data
 - New dataset from dr5hn/countries-states-cities-database `v5.2.0-export.1`:
-  250 countries, 5,196 states and 166,000+ cities, up from 246 / 4,114 /
+  250 countries, 5,327 states and 166,000+ cities, up from 246 / 4,114 /
   48,000. Cities from the old data that the new dataset lacks are kept.
+- States keep their parent (`parentId`, `parentName`), so apps can choose
+  the level: Bangladesh divisions or districts, Italian regions or
+  provinces.
+- Postal code format and pattern, time zone names and the bounding box of
+  each country's cities.
 - Latitude/longitude for countries, states and cities (#5).
 - ISO2/ISO3 and numeric codes, phone code, capital, currency, TLD, native
   name, region, time zones, emoji flag and country names in 19 languages.
@@ -41,6 +46,30 @@ keeps compiling.
 - Search ignores case and accents, and matches ISO and dialing codes.
 - Same-named states show their type (e.g. Minsk city / Minsk region).
 - Item builders for custom list entries.
+- `stateLevel` (`CscStateLevel.cityBearing` or `topLevel`) and
+  `groupStatesByRegion` to show states under region headers.
+- `allowCustomState` (on by default): countries without states, such as
+  Gibraltar, accept a typed state, and the city list then offers the
+  country's cities.
+- `showClearButton` to set a field back to empty.
+- `CscLabels.forLocale` presets for en, es, fr, de, pt, ar, hi, bn, zh, ja,
+  ru and tr. With no `labels` or `countryNameLocale`, both follow the app
+  locale.
+- Keyboard: search is focused on desktop, arrow and page keys move the
+  highlight, Enter picks it, Esc closes.
+- Rounded default fields, a filled search field with a clear button, an
+  empty-state message and a check on the selected row. `CscPickerStyle`
+  adds `showDragHandle`, `dragHandleColor`, `highlightColor`,
+  `sectionHeaderStyle`, `searchPadding`, `listPadding` and
+  `autofocusSearch`.
+- Checked in right-to-left, at 200 % text scale and with semantics; golden
+  tests cover each mode in light, dark and RTL.
+- `CscPhoneField`: a phone number field with a country dial-code prefix.
+  Typing or pasting `+44…` switches the country. Gives `CscPhoneNumber`
+  with `e164`.
+- `CscValidators.postalCode(country)` checks a postal code against the
+  country's pattern.
+- `showCurrencyPicker` and `showTimezonePicker`.
 - Fixed: the "select first" message always said "Please select a State".
 - Fixed: the message sheet could pop the wrong route after 10 seconds.
 
@@ -48,6 +77,14 @@ keeps compiling.
 - New: `CountryStateCityRepository`, `showCountryPicker`,
   `showStatePicker`, `showCityPicker`, `CountryModel`, `StateModel` and
   `CityModel` (now exported, with `fromJson`/`toJson`).
+- `CscDataSource`: load the data from your own API or files instead of the
+  bundled assets. `CscAssetDataSource` is the default.
+- `repository.nearestCity(lat, lng)` and
+  `controller.selectNearestCity(lat, lng)` to prefill from a location.
+- `getStates(country, level:)`, `getCities(state, includeSubdivisions:)`,
+  `getCurrencies()`, `getTimezones()`, `getStateById()`.
+- `CountryModel.isValidPostalCode`, `CityModel.distanceKmTo`,
+  `StateModel.localizedName`.
 - Uses `package:material_ui`, which replaces the `package:flutter/material.dart`
   import deprecated in Flutter 3.47.
 

@@ -5,7 +5,8 @@
 A searchable **country → state → city** picker for Flutter with offline data
 for **250 countries, 5,000+ states and 165,000+ cities**. It includes ISO
 codes, phone codes, currencies, flags, translated country names and
-**latitude/longitude**.
+**latitude/longitude**, plus a phone number field, postal code validation,
+currency and time zone pickers and a nearest-city lookup.
 
 Works on Android, iOS, web, macOS, Windows and Linux. Needs no network
 access or API key.
@@ -27,10 +28,16 @@ access or API key.
   your controllers, for edit forms.
 - Fix the country (hide its field), restrict to a list of countries, and pin
   favorites on top.
-- Every text can be overridden for i18n, and country names come in 19
-  languages.
+- Built-in labels in 12 languages that follow the app locale, every text
+  overridable, and country names in 19 languages. Right-to-left layouts
+  work.
 - Full styling: field decoration and text style, list colors, text styles,
-  search box, shape. Defaults follow your `Theme`, including dark mode.
+  search box, drag handle, highlight, section headers, spacing and shape.
+  Defaults follow your `Theme`, including dark mode.
+- Choose the state level (Bangladesh divisions or districts, Italian regions
+  or provinces) or group states under region headers.
+- Optional clear buttons, and typed-in states for countries that have none.
+- Keyboard friendly on web and desktop: arrows, Page Up/Down, Enter, Esc.
 - Lists open in a bottom sheet that closes when dragged down, from the
   handle or from the list once it is scrolled to the top. It stays above
   the keyboard. A top dialog or a centered dialog is available with
@@ -38,8 +45,13 @@ access or API key.
   Fields can be laid out vertically or horizontally.
 - `Form` validation, typed-in cities when a place is missing, and a
   `CountryStateCityController` to read and set the selection from code.
-- Standalone `showCountryPicker`, `showStatePicker` and `showCityPicker`, and
-  a `CountryStateCityRepository` for querying the data directly.
+- `CscPhoneField` with a country dial-code prefix, and
+  `CscValidators.postalCode` for address forms.
+- Standalone `showCountryPicker`, `showStatePicker`, `showCityPicker`,
+  `showCurrencyPicker` and `showTimezonePicker`, and a
+  `CountryStateCityRepository` for querying the data directly, including
+  `nearestCity(lat, lng)`.
+- Bring your own data: plug in a `CscDataSource` to load from your API.
 - Fast: each country's cities are a separate file loaded on demand, large
   files are decoded off the UI thread, results are cached, and lists are
   built lazily.
@@ -126,6 +138,50 @@ Form(
 )
 ```
 
+### Address form: postal code and phone
+
+```dart
+CountryModel? country;
+
+CountryStateCityPicker(
+  onCountryChanged: (c) => setState(() => country = c),
+);
+TextFormField(
+  decoration: InputDecoration(
+    labelText: 'Postal code',
+    hintText: country?.postalCodeFormat, // e.g. "#####-####"
+  ),
+  validator: CscValidators.postalCode(country),
+);
+CscPhoneField(
+  initialCountry: 'US',
+  onChanged: (phone) => print(phone.e164), // +14155550123
+  validateLength: true,
+);
+```
+
+The phone field's prefix opens the country list. Typing or pasting a
+number that starts with `+` switches the country.
+
+### States: level, regions, clear buttons
+
+```dart
+CountryStateCityPicker(
+  initialCountry: 'IT',
+  // Italian regions instead of provinces; cities of every province in the
+  // region are listed.
+  stateLevel: CscStateLevel.topLevel,
+  showClearButton: true,
+)
+
+// Provinces, listed under their region.
+CountryStateCityPicker(initialCountry: 'IT', groupStatesByRegion: true)
+```
+
+Countries with no states (Gibraltar, Macao, Vatican City, ...) accept a
+typed state with `allowCustomState` (on by default), and the city list then
+offers the country's cities.
+
 ### Controller
 
 ```dart
@@ -138,7 +194,7 @@ print(controller.city?.latitude);
 controller.clear();
 ```
 
-### Styling and translations
+### Styling
 
 ```dart
 CountryStateCityPicker(
@@ -149,18 +205,37 @@ CountryStateCityPicker(
   ),
   style: CscPickerStyle(
     backgroundColor: Colors.white,
+    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
     titleStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
     itemTextStyle: const TextStyle(color: Colors.black87),
+    selectedItemColor: Colors.indigo.shade50,
+    highlightColor: Colors.indigo.shade100, // keyboard highlight
+    sectionHeaderStyle: const TextStyle(fontWeight: FontWeight.w700),
+    dragHandleColor: Colors.indigo,
+    searchDecoration: const InputDecoration(
+      hintText: 'Find a place',
+      prefixIcon: Icon(Icons.travel_explore),
+    ),
     showDividers: true,
   ),
+)
+```
+
+With no `textFieldDecoration`, fields get rounded outlines unless your
+theme sets an `inputDecorationTheme` border.
+
+### Translations
+
+Labels follow the app locale: English, Spanish, French, German,
+Portuguese, Arabic, Hindi, Bengali, Chinese, Japanese, Russian and Turkish
+are built in, and country names follow too. To fix a language or change a
+text:
+
+```dart
+CountryStateCityPicker(
   countryNameLocale: 'fr',
-  labels: const CscLabels(
-    countryLabel: 'Pays',
-    stateLabel: 'Région',
-    cityLabel: 'Ville',
-    searchHint: 'Rechercher...',
-    close: 'Fermer',
-  ),
+  labels: CscLabels.forLocale(const Locale('fr'))
+      .copyWith(stateLabel: 'Région'),
 )
 ```
 
@@ -187,6 +262,8 @@ CountryStateCityPicker(
 final country = await showCountryPicker(context, showPhoneCode: true);
 final state = await showStatePicker(context, country: country!);
 final city = await showCityPicker(context, state: state!);
+final currency = await showCurrencyPicker(context, favorites: const ['USD']);
+final zone = await showTimezonePicker(context);
 ```
 
 ### Querying the data
@@ -196,7 +273,33 @@ final repo = CountryStateCityRepository.instance;
 final japan = await repo.findCountry('JP');
 final prefectures = await repo.getStates(japan!);
 final cities = await repo.getCities(prefectures.first);
+
+// Prefill from the device location.
+final near = await repo.nearestCity(48.8566, 2.3522); // Paris
+await controller.selectNearestCity(35.68, 139.69); // Tokyo
 ```
+
+### Your own data
+
+```dart
+class MyApiSource extends CscDataSource {
+  @override
+  Future<List<CountryModel>> loadCountries() async => ...;
+  @override
+  Future<List<StateModel>> loadStates(CountryModel country) async => ...;
+  @override
+  Future<List<CityModel>> loadCities(
+    CountryModel country,
+    List<StateModel> states,
+  ) async => ...;
+}
+
+final controller = CountryStateCityController(
+  repository: CountryStateCityRepository(source: MyApiSource()),
+);
+```
+
+Results are cached, so each method runs once per country.
 
 ## Data
 
@@ -209,11 +312,13 @@ this package that the database lacks are kept, so no country lost coverage.
 The **state** level is the subdivision that cities belong to: for example,
 provinces in Italy and districts in Bangladesh. When two entries share a
 name (Minsk city and Minsk region), the list shows their type.
-`StateModel.parentName` holds the larger region where one exists.
+`StateModel.parentId` and `parentName` point to the larger region where one
+exists; use `stateLevel: CscStateLevel.topLevel` to pick those instead.
 
 Found wrong or missing data? Please report it upstream to the database, or
-open an issue here. Maintainers regenerate the assets with
-`dart run tool/build_data.dart <download-dir> tool/legacy`.
+open an issue here. A monthly workflow opens a pull request when dr5hn
+publishes a new release; maintainers can also regenerate the assets with
+`dart run tool/build_data.dart <download-dir> tool/legacy --version <tag>`.
 
 ## Migrating from 0.0.x
 

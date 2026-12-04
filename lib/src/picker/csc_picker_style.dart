@@ -38,6 +38,13 @@ class CscPickerStyle {
     this.closeButtonStyle,
     this.showCloseButton,
     this.transitionDuration = const Duration(milliseconds: 300),
+    this.showDragHandle = true,
+    this.dragHandleColor,
+    this.highlightColor,
+    this.sectionHeaderStyle,
+    this.searchPadding = const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    this.listPadding = const EdgeInsets.only(bottom: 8),
+    this.autofocusSearch,
   });
 
   /// Background of the list panel. Defaults to the theme's surface color.
@@ -71,8 +78,10 @@ class CscPickerStyle {
   /// Style of the text typed into the search box.
   final TextStyle? searchTextStyle;
 
-  /// Decoration of the search box; `hintText` defaults to
-  /// [CscLabels.searchHint] when not set.
+  /// Decoration of the search box. Defaults to a filled, rounded field with
+  /// a search icon and a clear button; `hintText` defaults to
+  /// [CscLabels.searchHint] and the clear button is added unless the
+  /// decoration sets a `suffixIcon`.
   final InputDecoration? searchDecoration;
 
   /// Padding of each entry.
@@ -98,6 +107,32 @@ class CscPickerStyle {
   /// Duration of the open and close animation.
   final Duration transitionDuration;
 
+  /// Whether the bottom sheet shows a drag handle above the title.
+  final bool showDragHandle;
+
+  /// Color of the drag handle. Defaults to the theme's outline color.
+  final Color? dragHandleColor;
+
+  /// Background of the entry highlighted with the arrow keys (and of the
+  /// first match while searching, which Enter picks).
+  final Color? highlightColor;
+
+  /// Style of the section headers shown when entries are grouped, for
+  /// example states under their region.
+  final TextStyle? sectionHeaderStyle;
+
+  /// Space around the search box.
+  final EdgeInsets searchPadding;
+
+  /// Space around the list of entries.
+  final EdgeInsets listPadding;
+
+  /// Whether the search box takes focus when the list opens. When `null`
+  /// (the default) it does on desktop platforms, where typing right away is
+  /// expected, and not on phones and tablets, where the keyboard would cover
+  /// half the list.
+  final bool? autofocusSearch;
+
   /// Returns a copy with the given values replaced.
   CscPickerStyle copyWith({
     Color? backgroundColor,
@@ -117,6 +152,13 @@ class CscPickerStyle {
     ButtonStyle? closeButtonStyle,
     bool? showCloseButton,
     Duration? transitionDuration,
+    bool? showDragHandle,
+    Color? dragHandleColor,
+    Color? highlightColor,
+    TextStyle? sectionHeaderStyle,
+    EdgeInsets? searchPadding,
+    EdgeInsets? listPadding,
+    bool? autofocusSearch,
   }) => CscPickerStyle(
     backgroundColor: backgroundColor ?? this.backgroundColor,
     barrierColor: barrierColor ?? this.barrierColor,
@@ -135,5 +177,12 @@ class CscPickerStyle {
     closeButtonStyle: closeButtonStyle ?? this.closeButtonStyle,
     showCloseButton: showCloseButton ?? this.showCloseButton,
     transitionDuration: transitionDuration ?? this.transitionDuration,
+    showDragHandle: showDragHandle ?? this.showDragHandle,
+    dragHandleColor: dragHandleColor ?? this.dragHandleColor,
+    highlightColor: highlightColor ?? this.highlightColor,
+    sectionHeaderStyle: sectionHeaderStyle ?? this.sectionHeaderStyle,
+    searchPadding: searchPadding ?? this.searchPadding,
+    listPadding: listPadding ?? this.listPadding,
+    autofocusSearch: autofocusSearch ?? this.autofocusSearch,
   );
 }
