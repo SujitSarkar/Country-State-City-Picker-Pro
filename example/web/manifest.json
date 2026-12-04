@@ -1,6 +1,6 @@
 {
-    "name": "example",
-    "short_name": "example",
+    "name": "country_state_city_pro_example",
+    "short_name": "country_state_city_pro_example",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

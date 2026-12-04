@@ -1,0 +1,133 @@
+import 'package:material_ui/material_ui.dart';
+
+/// How the list of choices opens.
+enum CscPickerMode {
+  /// A rounded panel that slides down from the top (the classic look).
+  dialog,
+
+  /// A modal bottom sheet.
+  bottomSheet,
+
+  /// A centered Material dialog.
+  centerDialog,
+}
+
+/// Visual options of the selection list (dialog or bottom sheet).
+///
+/// Anything left `null` follows the app's [Theme], so the picker looks right
+/// in light and dark mode without configuration.
+@immutable
+class CscPickerStyle {
+  /// Creates a style; every value is optional.
+  const CscPickerStyle({
+    this.backgroundColor,
+    this.barrierColor,
+    this.borderRadius = const BorderRadius.all(Radius.circular(20)),
+    this.heightFactor = 0.7,
+    this.margin = const EdgeInsets.only(top: 60, left: 12, right: 12),
+    this.titleStyle,
+    this.itemTextStyle,
+    this.selectedItemTextStyle,
+    this.subtitleTextStyle,
+    this.searchTextStyle,
+    this.searchDecoration,
+    this.itemPadding = const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+    this.selectedItemColor,
+    this.showDividers = false,
+    this.closeButtonStyle,
+    this.showCloseButton = true,
+    this.transitionDuration = const Duration(milliseconds: 300),
+  });
+
+  /// Background of the list panel. Defaults to the theme's surface color.
+  final Color? backgroundColor;
+
+  /// Color behind the panel. Defaults to 50 % black.
+  final Color? barrierColor;
+
+  /// Corner radius of the panel.
+  final BorderRadius borderRadius;
+
+  /// Height of the panel as a fraction of the screen height.
+  final double heightFactor;
+
+  /// Space around the panel in [CscPickerMode.dialog].
+  final EdgeInsets margin;
+
+  /// Style of the list title.
+  final TextStyle? titleStyle;
+
+  /// Style of each entry.
+  final TextStyle? itemTextStyle;
+
+  /// Style of the currently selected entry. Defaults to [itemTextStyle] in
+  /// bold primary color.
+  final TextStyle? selectedItemTextStyle;
+
+  /// Style of the second line of an entry (phone code, state type, ...).
+  final TextStyle? subtitleTextStyle;
+
+  /// Style of the text typed into the search box.
+  final TextStyle? searchTextStyle;
+
+  /// Decoration of the search box; `hintText` defaults to
+  /// [CscLabels.searchHint] when not set.
+  final InputDecoration? searchDecoration;
+
+  /// Padding of each entry.
+  final EdgeInsets itemPadding;
+
+  /// Background of the currently selected entry.
+  final Color? selectedItemColor;
+
+  /// Whether to draw a divider between entries.
+  final bool showDividers;
+
+  /// Style of the close button.
+  final ButtonStyle? closeButtonStyle;
+
+  /// Whether to show the close button under the list.
+  final bool showCloseButton;
+
+  /// Duration of the open and close animation.
+  final Duration transitionDuration;
+
+  /// Returns a copy with the given values replaced.
+  CscPickerStyle copyWith({
+    Color? backgroundColor,
+    Color? barrierColor,
+    BorderRadius? borderRadius,
+    double? heightFactor,
+    EdgeInsets? margin,
+    TextStyle? titleStyle,
+    TextStyle? itemTextStyle,
+    TextStyle? selectedItemTextStyle,
+    TextStyle? subtitleTextStyle,
+    TextStyle? searchTextStyle,
+    InputDecoration? searchDecoration,
+    EdgeInsets? itemPadding,
+    Color? selectedItemColor,
+    bool? showDividers,
+    ButtonStyle? closeButtonStyle,
+    bool? showCloseButton,
+    Duration? transitionDuration,
+  }) => CscPickerStyle(
+    backgroundColor: backgroundColor ?? this.backgroundColor,
+    barrierColor: barrierColor ?? this.barrierColor,
+    borderRadius: borderRadius ?? this.borderRadius,
+    heightFactor: heightFactor ?? this.heightFactor,
+    margin: margin ?? this.margin,
+    titleStyle: titleStyle ?? this.titleStyle,
+    itemTextStyle: itemTextStyle ?? this.itemTextStyle,
+    selectedItemTextStyle: selectedItemTextStyle ?? this.selectedItemTextStyle,
+    subtitleTextStyle: subtitleTextStyle ?? this.subtitleTextStyle,
+    searchTextStyle: searchTextStyle ?? this.searchTextStyle,
+    searchDecoration: searchDecoration ?? this.searchDecoration,
+    itemPadding: itemPadding ?? this.itemPadding,
+    selectedItemColor: selectedItemColor ?? this.selectedItemColor,
+    showDividers: showDividers ?? this.showDividers,
+    closeButtonStyle: closeButtonStyle ?? this.closeButtonStyle,
+    showCloseButton: showCloseButton ?? this.showCloseButton,
+    transitionDuration: transitionDuration ?? this.transitionDuration,
+  );
+}

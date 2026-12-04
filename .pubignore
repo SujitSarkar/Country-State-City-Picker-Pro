@@ -1,0 +1,6 @@
+# Inputs of tool/build_data.dart, not needed by apps.
+tool/legacy/
+.fvmrc
+.fvm/
+build/
+.dart_tool/

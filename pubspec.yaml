@@ -1,24 +1,44 @@
 name: country_state_city_pro
-description: A new Flutter package to get world's all of Country, State, and City.
-version: 0.0.6
+description: >-
+  Searchable country, state and city picker with offline data for 250
+  countries and 160k+ cities: flags, ISO and phone codes, translations and
+  latitude/longitude.
+version: 1.0.0
 homepage: https://github.com/SujitSarkar/Country-State-City-Picker-Pro
+repository: https://github.com/SujitSarkar/Country-State-City-Picker-Pro
+issue_tracker: https://github.com/SujitSarkar/Country-State-City-Picker-Pro/issues
+screenshots:
+  - description: Searchable country list with favorites pinned on top.
+    path: doc/screenshots/country_list.jpg
+  - description: State search; same-named entries show their type.
+    path: doc/screenshots/state_search.jpg
+  - description: Selected country, state and city with coordinates.
+    path: doc/screenshots/selected.jpg
+  - description: Fixed country, French labels and custom styles.
+    path: doc/screenshots/customized.jpg
+
+topics:
+  - country-picker
+  - address
+  - location
+  - picker
+  - form
 
 environment:
-#  sdk: ">=2.12.0 <3.0.0"
-  sdk: ">=2.19.2 <4.0.0"
-  flutter: ">=1.17.0"
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.4.0
 
 dev_dependencies:
+  flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
 
-# The following section is specific to Flutter.
 flutter:
   assets:
-    - packages/country_state_city_pro/assets/country.json
-    - packages/country_state_city_pro/assets/state.json
-    - packages/country_state_city_pro/assets/city.json
+    - assets/data/
+    - assets/data/cities/

@@ -1,122 +1,359 @@
-import 'package:flutter/material.dart';
+import 'package:country_state_city_pro/country_state_city_pro.dart';
+import 'package:material_ui/material_ui.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() => runApp(const DemoApp());
+
+/// Showcases the main features of `country_state_city_pro`.
+class DemoApp extends StatefulWidget {
+  const DemoApp({super.key});
+
+  @override
+  State<DemoApp> createState() => _DemoAppState();
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class _DemoAppState extends State<DemoApp> {
+  ThemeMode _mode = ThemeMode.system;
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+      title: 'Country State City Pro',
+      debugShowCheckedModeBanner: false,
+      themeMode: _mode,
+      theme: ThemeData(colorSchemeSeed: Colors.indigo),
+      darkTheme: ThemeData(
+        colorSchemeSeed: Colors.indigo,
+        brightness: Brightness.dark,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: DefaultTabController(
+        length: 4,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Country State City Pro'),
+            actions: [
+              IconButton(
+                tooltip: 'Toggle dark mode',
+                icon: const Icon(Icons.brightness_6_outlined),
+                onPressed: () => setState(
+                  () => _mode = Theme.of(context).brightness == Brightness.dark
+                      ? ThemeMode.light
+                      : ThemeMode.dark,
+                ),
+              ),
+            ],
+            bottom: const TabBar(
+              isScrollable: true,
+              tabs: [
+                Tab(text: 'Basic'),
+                Tab(text: 'Form'),
+                Tab(text: 'Customized'),
+                Tab(text: 'Standalone'),
+              ],
+            ),
+          ),
+          body: const TabBarView(
+            children: [
+              BasicDemo(),
+              FormDemo(),
+              CustomizedDemo(),
+              StandaloneDemo(),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+/// The classic API: three text controllers receive the selected names.
+class BasicDemo extends StatefulWidget {
+  const BasicDemo({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<BasicDemo> createState() => _BasicDemoState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _BasicDemoState extends State<BasicDemo> {
+  final _country = TextEditingController();
+  final _state = TextEditingController();
+  final _city = TextEditingController();
+  CityModel? _cityModel;
 
-  void _incrementCounter() {
+  @override
+  void dispose() {
+    _country.dispose();
+    _state.dispose();
+    _city.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final city = _cityModel;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        CountryStateCityPicker(
+          country: _country,
+          state: _state,
+          city: _city,
+          favoriteCountries: const ['BD', 'IN', 'US'],
+          onCityChanged: (c) => setState(() => _cityModel = c),
+        ),
+        const SizedBox(height: 24),
+        ListenableBuilder(
+          listenable: Listenable.merge([_country, _state, _city]),
+          builder: (context, _) => Text(
+            [
+              _city.text,
+              _state.text,
+              _country.text,
+            ].where((s) => s.isNotEmpty).join(', '),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        if (city != null && city.hasCoordinates)
+          Text('Lat ${city.latitude}, Lng ${city.longitude}'),
+        if (city != null && city.isCustom) const Text('(typed by the user)'),
+      ],
+    );
+  }
+}
+
+/// Inside a Form with validation, a bottom sheet, and full models.
+class FormDemo extends StatefulWidget {
+  const FormDemo({super.key});
+
+  @override
+  State<FormDemo> createState() => _FormDemoState();
+}
+
+class _FormDemoState extends State<FormDemo> {
+  final _formKey = GlobalKey<FormState>();
+  final _controller = CountryStateCityController();
+  String? _result;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String? _required(String? value) =>
+      (value == null || value.isEmpty) ? 'Required' : null;
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final country = _controller.country!;
+    final state = _controller.state!;
+    final city = _controller.city!;
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _result =
+          '${country.emoji} ${country.name} (${country.iso2}, ${country.dialCode}, '
+          '${country.currency})\n'
+          '${state.name} ${state.isoCode}\n'
+          '${city.name}${city.hasCoordinates ? ' @ ${city.latitude}, ${city.longitude}' : ''}';
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+    return Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          CountryStateCityPicker(
+            controller: _controller,
+            mode: CscPickerMode.bottomSheet,
+            showPhoneCode: true,
+            countryValidator: _required,
+            stateValidator: _required,
+            cityValidator: _required,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            spacing: 12,
+            children: [
+              FilledButton(onPressed: _submit, child: const Text('Submit')),
+              OutlinedButton(
+                onPressed: () => _controller.selectByName(
+                  country: 'US',
+                  state: 'California',
+                  city: 'San Francisco',
+                ),
+                child: const Text('Prefill'),
+              ),
+              TextButton(
+                onPressed: () {
+                  _controller.clear();
+                  setState(() => _result = null);
+                },
+                child: const Text('Reset'),
+              ),
+            ],
+          ),
+          if (_result != null) ...[const SizedBox(height: 16), Text(_result!)],
+        ],
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+    );
+  }
+}
+
+/// Fixed country, translations, custom styles and a horizontal layout.
+class CustomizedDemo extends StatelessWidget {
+  const CustomizedDemo({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final decoration = InputDecoration(
+      filled: true,
+      fillColor: scheme.surfaceContainerHighest,
+      border: const OutlineInputBorder(borderSide: BorderSide.none),
+      isDense: true,
+    );
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          'Country fixed to India',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        CountryStateCityPicker(
+          initialCountry: 'IN',
+          showCountry: false,
+          direction: Axis.horizontal,
+          textFieldDecoration: decoration,
+        ),
+        const SizedBox(height: 32),
+        Text(
+          'French labels and country names',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        CountryStateCityPicker(
+          countryNameLocale: 'fr',
+          labels: const CscLabels(
+            countryLabel: 'Pays',
+            stateLabel: 'Région',
+            cityLabel: 'Ville',
+            countryHint: 'Choisir un pays',
+            stateHint: 'Choisir une région',
+            cityHint: 'Choisir une ville',
+            searchHint: 'Rechercher...',
+            noResults: 'Aucun résultat',
+            close: 'Fermer',
+            useCustom: 'Utiliser « {value} »',
+            selectCountryFirst: "Choisissez d'abord un pays",
+            selectStateFirst: "Choisissez d'abord une région",
+          ),
+          mode: CscPickerMode.centerDialog,
+        ),
+        const SizedBox(height: 32),
+        Text(
+          'North America only, custom styles',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
+        CountryStateCityPicker(
+          countryFilter: const ['US', 'CA', 'MX'],
+          textStyle: TextStyle(
+            color: scheme.primary,
+            fontWeight: FontWeight.w600,
+          ),
+          style: CscPickerStyle(
+            backgroundColor: scheme.primaryContainer,
+            itemTextStyle: TextStyle(
+              color: scheme.onPrimaryContainer,
+              fontSize: 17,
+            ),
+            titleStyle: TextStyle(
+              color: scheme.onPrimaryContainer,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+            showDividers: true,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A country list on its own (phone prefix) and direct data queries.
+class StandaloneDemo extends StatefulWidget {
+  const StandaloneDemo({super.key});
+
+  @override
+  State<StandaloneDemo> createState() => _StandaloneDemoState();
+}
+
+class _StandaloneDemoState extends State<StandaloneDemo> {
+  CountryModel? _country;
+  String _query = '';
+
+  Future<void> _lookup() async {
+    final repo = CountryStateCityRepository.instance;
+    final japan = await repo.findCountry('JP');
+    final states = await repo.getStates(japan!);
+    final tokyo = states.firstWhere((s) => s.name.startsWith('Tokyo'));
+    final cities = await repo.getCities(tokyo);
+    if (!mounted) return;
+    setState(() {
+      _query =
+          '${japan.emoji} ${japan.name}: ${states.length} prefectures, '
+          '${cities.length} places in ${tokyo.name}, capital ${japan.capital}, '
+          'time zone ${japan.timezones.first}';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final country = _country;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          spacing: 12,
+          children: [
+            OutlinedButton(
+              onPressed: () async {
+                final picked = await showCountryPicker(
+                  context,
+                  selected: _country,
+                  showPhoneCode: true,
+                  favoriteCountries: const ['BD', 'IN'],
+                );
+                if (picked != null) setState(() => _country = picked);
+              },
+              child: Text(
+                country == null
+                    ? 'Code'
+                    : '${country.emoji} ${country.dialCode}',
+              ),
+            ),
+            const Expanded(
+              child: TextField(
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: 'Phone number',
+                  border: OutlineInputBorder(),
+                ),
+              ),
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
+        const SizedBox(height: 32),
+        FilledButton.tonal(
+          onPressed: _lookup,
+          child: const Text('Query the data directly'),
+        ),
+        const SizedBox(height: 12),
+        Text(_query),
+      ],
     );
   }
 }
