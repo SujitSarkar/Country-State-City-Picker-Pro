@@ -73,3 +73,12 @@ build/
 !**/ios/**/default.mode2v3
 !**/ios/**/default.pbxuser
 !**/ios/**/default.perspectivev3
+
+# FVM
+.fvm/
+
+# Packages do not commit lock files.
+pubspec.lock
+
+# Local tooling
+.claude/

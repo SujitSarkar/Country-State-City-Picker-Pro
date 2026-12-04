@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Analyze and test (Flutter ${{ matrix.flutter }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum supported version and the latest stable release.
+        flutter: ['3.47.5', 'stable']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter != 'stable' && matrix.flutter || '' }}
+          cache: true
+      - run: flutter pub get
+      - name: Format
+        if: matrix.flutter == 'stable'
+        run: dart format --output=none --set-exit-if-changed lib test tool example/lib example/test
+      - run: flutter analyze
+      - name: Test (goldens run on macOS below)
+        run: flutter test --exclude-tags golden
+      - name: Example app
+        working-directory: example
+        run: |
+          flutter analyze
+          flutter test
+
+  goldens:
+    name: Golden tests
+    # Text rendering differs between platforms; the images are made on macOS.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --tags golden
+      - name: Upload failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: test/failures/
+
+  pana:
+    name: pub.dev score
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      # pana converts the pubspec screenshots with the WebP tools, as
+      # pub.dev does; without them it withholds the screenshot points.
+      - name: Install WebP tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q webp
+      - run: dart pub global activate pana
+      - name: pana (fails if any point is lost)
+        run: dart pub global run pana --no-warning --exit-code-threshold 0 .
+      - name: Publish dry run
+        run: flutter pub publish --dry-run
