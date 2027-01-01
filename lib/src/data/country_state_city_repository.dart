@@ -49,7 +49,7 @@ class CountryStateCityRepository {
 
   /// Release of the dr5hn countries-states-cities-database the bundled data
   /// was built from (see `tool/build_data.dart`).
-  static const String dataVersion = 'v5.2.0-export.1';
+  static const String dataVersion = 'v6.6.0-export.3';
 
   /// Asset path of the bundled data inside a consuming app.
   static const String defaultAssetPrefix =
