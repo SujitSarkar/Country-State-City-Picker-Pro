@@ -36,7 +36,7 @@ import 'dart:io';
 
 /// Upstream release the bundled data was built from. Keep in sync with
 /// `CountryStateCityRepository.dataVersion` when regenerating.
-const String dataVersion = 'v5.2.0-export.1';
+const String dataVersion = 'v6.6.0-export.3';
 
 /// Ids of cities merged from the legacy data are `legacyIdOffset + oldId`.
 const int legacyIdOffset = 10000000;
